@@ -12,12 +12,18 @@
 
 typedef int(*transport_init_func)(aclshmemi_transport_t *transport, aclshmem_device_host_state_t *g_state);
 
-int32_t aclshmemi_transport_init(aclshmem_device_host_state_t *g_state, aclshmem_init_optional_attr_t &option_attr);
+int32_t aclshmemi_transport_init(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state, 
+    aclshmemi_bootstrap_handle_t *boot_handle, aclshmem_init_optional_attr_t &option_attr);
 
-int32_t aclshmemi_build_transport_map(aclshmem_device_host_state_t *g_state);
+int32_t aclshmemi_build_transport_map(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state, 
+    aclshmemi_bootstrap_handle_t *boot_handle);
 
-int32_t aclshmemi_transport_setup_connections(aclshmem_device_host_state_t *g_state);
+int32_t aclshmemi_transport_setup_connections(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state);
 
-int32_t aclshmemi_transport_finalize(aclshmem_device_host_state_t *g_state);
+int32_t aclshmemi_transport_finalize(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state);
 
 #endif  // ACLSHMEMI_TRANSPORT_H

@@ -15,8 +15,12 @@ aclshmemi_init_default::aclshmemi_init_default(aclshmemx_init_attr_t *attr, acls
 {
     mype = attr->my_pe;
     npes = attr->n_pes;
+    instance_id = attr->instance_id;
     option_attr_ = attr->option_attr;
     host_state_ = global_state;
+
+    boot_handle = &g_boot_handle;
+    transport_state = &g_host_state;
 
     auto status = aclrtGetDevice(&device_id);
     if (status != 0) {
@@ -29,7 +33,7 @@ aclshmemi_init_default::~aclshmemi_init_default()
 
 int aclshmemi_init_default::init_device_state()
 {
-    global_state_d = new global_state_reigister(device_id);
+    global_state_d = new global_state_reigister(device_id, instance_id);
     device_state_ = (aclshmem_device_host_state_t *)std::calloc(1, sizeof(aclshmem_device_host_state_t));
     if (global_state_d->get_init_status() != 0) {
         SHM_LOG_ERROR("global_state reigister error");
@@ -78,7 +82,14 @@ int aclshmemi_init_default::update_device_state(void* host_ptr, size_t size)
 int aclshmemi_init_default::reserve_heap(aclshmem_mem_type_t mem_type)
 {
     if (mem_type == DEVICE_SIDE) {
-        heap_obj = aclshmem_symmetric_heap_factory::get_instance().create_heap(mem_type, mype, npes, device_id);
+        heap_obj = new aclshmem_symmetric_heap(mype, npes, device_id);
+
+        // if multi-instance
+        if (instance_id != 0) {
+            ACLSHMEM_CHECK_RET(heap_obj->bind_bootstrap_handle(boot_handle));
+            ACLSHMEM_CHECK_RET(heap_obj->bind_transport_state(transport_state));
+        }
+
         ACLSHMEM_CHECK_RET(heap_obj->reserve_heap(host_state_->heap_size));
         host_state_->heap_base = heap_obj->get_heap_base();
         ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->p2p_device_heap_base, npes * sizeof(void *)));
@@ -87,6 +98,7 @@ int aclshmemi_init_default::reserve_heap(aclshmem_mem_type_t mem_type)
         ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->p2p_device_heap_base, npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
         ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->rdma_device_heap_base, npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
         ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->sdma_device_heap_base, npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+        
         return ACLSHMEM_SUCCESS;
     }
     host_heap_obj = aclshmem_symmetric_heap_factory::get_instance().create_heap(mem_type, mype, npes, device_id);
@@ -173,15 +185,15 @@ int aclshmemi_init_default::release_heap(aclshmem_mem_type_t mem_type)
 
 int aclshmemi_init_default::transport_init()
 {
-    ACLSHMEM_CHECK_RET(aclshmemi_transport_init(host_state_, option_attr_));      // mte init && rdma init
-    ACLSHMEM_CHECK_RET(aclshmemi_build_transport_map(host_state_));               // build transport_map
-    ACLSHMEM_CHECK_RET(aclshmemi_transport_setup_connections(host_state_));       // connect_endpoints by transpost_map
+    ACLSHMEM_CHECK_RET(aclshmemi_transport_init(host_state_, transport_state, boot_handle, option_attr_));      // mte init && rdma init
+    ACLSHMEM_CHECK_RET(aclshmemi_build_transport_map(host_state_, transport_state, boot_handle));               // build transport_map
+    ACLSHMEM_CHECK_RET(aclshmemi_transport_setup_connections(host_state_, transport_state));                    // connect_endpoints by transpost_map
     return ACLSHMEM_SUCCESS;
 }
 
 int aclshmemi_init_default::transport_finalize()
 {
-    ACLSHMEM_CHECK_RET(aclshmemi_transport_finalize(host_state_));
+    ACLSHMEM_CHECK_RET(aclshmemi_transport_finalize(host_state_, transport_state));
     return ACLSHMEM_SUCCESS;
 }
 
@@ -191,6 +203,28 @@ void aclshmemi_init_default::aclshmemi_global_exit(int status)
 
 int aclshmemi_init_default::aclshmemi_control_barrier_all()
 {
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemi_init_default::bind_bootstrap_handle(aclshmemi_bootstrap_handle_t *outer_boot_handle)
+{
+    if (outer_boot_handle != NULL) {
+        boot_handle = outer_boot_handle;
+    }
+    else {
+        SHM_LOG_ERROR("Input boot_handle is NULL !!");
+    }
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemi_init_default::bind_transport_state(aclshmemi_host_trans_state_t *transport_host_state)
+{
+    if (transport_host_state != NULL) {
+        transport_state = transport_host_state;
+    }
+    else {
+        SHM_LOG_ERROR("Input transport_host_state is NULL !!");
+    }
     return ACLSHMEM_SUCCESS;
 }
 

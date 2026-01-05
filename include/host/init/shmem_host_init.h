@@ -128,6 +128,9 @@ ACLSHMEM_HOST_API void aclshmem_global_exit(int status);
 ACLSHMEM_HOST_API int32_t aclshmemx_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len);
 #define shmem_set_conf_store_tls aclshmemx_set_conf_store_tls
 
+ACLSHMEM_HOST_API int aclshmem_instance_init_attr(int *instance_id, aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes);
+
+ACLSHMEM_HOST_API int aclshmem_instance_finalize(int instance_id);
 
 #ifdef __cplusplus
 }

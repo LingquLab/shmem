@@ -23,6 +23,10 @@ int32_t aclshmemi_bootstrap_init(int flags, aclshmemx_init_attr_t *attr);
 
 void aclshmemi_bootstrap_finalize();
 
+int32_t aclshmem_instance_bootstrap_init(int flags, aclshmemx_init_attr_t *attr, aclshmemi_bootstrap_handle_t* handle);
+
+void aclshmem_instance_bootstrap_finalize(aclshmemi_bootstrap_handle_t* handle);
+
 int aclshmemi_bootstrap_plugin_init(void *mpi_comm, aclshmemi_bootstrap_handle_t *handle);
 
 #ifdef __cplusplus

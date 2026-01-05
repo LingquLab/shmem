@@ -181,3 +181,58 @@ void aclshmemi_bootstrap_finalize() {
     g_boot_handle.is_bootstraped = false;
     dlclose(plugin_hdl);
 }
+
+int32_t aclshmem_instance_bootstrap_init(int flags, aclshmemx_init_attr_t *attr, aclshmemi_bootstrap_handle_t* handle) {
+    int32_t status = ACLSHMEM_SUCCESS;
+    void *arg;
+    handle->use_attr_ipport = false;
+
+    if (flags & ACLSHMEMX_INIT_WITH_DEFAULT){
+        SHM_LOG_INFO("ACLSHMEMX_INIT_WITH_DEFAULT");
+        handle->use_attr_ipport = true;
+        remove_tcp_prefix_and_copy(attr->ip_port, handle->ipport, sizeof(handle->ipport));
+        plugin_name = BOOTSTRAP_MODULE_UID;
+        arg = (attr != NULL) ? attr->comm_args : NULL;
+    } else if (flags & ACLSHMEMX_INIT_WITH_MPI) {
+        SHM_LOG_INFO("ACLSHMEMX_INIT_WITH_MPI");
+        plugin_name = BOOTSTRAP_MODULE_MPI;
+        arg = (attr != NULL) ? attr->comm_args : NULL;
+    } else if (flags & ACLSHMEMX_INIT_WITH_UNIQUEID) {
+        SHM_LOG_INFO("ACLSHMEMX_INIT_WITH_UNIQUEID");
+        plugin_name = BOOTSTRAP_MODULE_UID;
+        arg = (attr != NULL) ? attr->comm_args : NULL;
+    } else {
+        SHM_LOG_ERROR("Unknown Type for bootstrap");
+        status = ACLSHMEM_INVALID_PARAM;
+    }
+    aclshmemi_bootstrap_loader();
+
+    if (!plugin_hdl) {
+        SHM_LOG_ERROR("Bootstrap unable to load " << plugin_name << ", err is: " << stderr);
+        aclshmemi_bootstrap_free();
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    int (*plugin_init)(void *, aclshmemi_bootstrap_handle_t *);
+    *((void **)&plugin_init) = dlsym(plugin_hdl, BOOTSTRAP_PLUGIN_INIT_FUNC);
+    if (!plugin_init) {
+        SHM_LOG_ERROR("Bootstrap plugin init func dlsym failed");
+        aclshmemi_bootstrap_free();
+        return ACLSHMEM_INNER_ERROR;
+    }
+    SHM_LOG_INFO("plugin_init");
+    status = plugin_init(arg, handle);
+    if (status != 0) {
+        SHM_LOG_ERROR("Bootstrap plugin init failed for " << plugin_name);
+        aclshmemi_bootstrap_free();
+        return ACLSHMEM_INNER_ERROR;
+    }
+    handle->is_bootstraped = true;
+    return status;
+}
+
+void aclshmem_instance_bootstrap_finalize(aclshmemi_bootstrap_handle_t* handle) {
+    handle->finalize(handle);
+    handle->is_bootstraped = false;
+    // dlclose(plugin_hdl);
+}

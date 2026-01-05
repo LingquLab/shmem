@@ -45,6 +45,8 @@ public:
     void *get_heap_base();                      // return heap_base_
     void *get_peer_heap_base_p2p(int pe_id);    // peer_heap_base_p2p_
 
+    int bind_bootstrap_handle(aclshmemi_bootstrap_handle_t *boot_handle);
+    int bind_transport_state(aclshmemi_host_trans_state_t *trans_state);
 private:
     int export_memory();
     int import_memory();
@@ -76,6 +78,9 @@ private:
     // sdid set to memory_name in 910_93
     int64_t my_sdid = 0UL;
     std::vector<int64_t> sdid_list = {};
+
+    aclshmemi_bootstrap_handle_t *boot_handle_;
+    aclshmemi_host_trans_state_t *transport_state_;
 };
 
 // 注册DEVICE_SIDE堆实现

@@ -12,12 +12,17 @@
 
 #include "stdint.h"
 #include "host_device/shmem_common_types.h"
+#include "multi_instance/multi_instance.h"
+
 #include "init/init_backends/default/shmemi_init_default.h"
 #include "init/init_backends/hybm/shmemi_init_hybm.h"
 
 extern aclshmem_device_host_state_t g_state;
 extern aclshmem_host_state_t g_state_host;
 extern aclshmemi_init_base* init_manager;
+
+extern std::map<int, aclshmem_instance*> g_instance_map;
+
 int32_t aclshmemi_control_barrier_all();
 
 int32_t update_device_state(void);

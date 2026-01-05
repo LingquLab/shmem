@@ -125,6 +125,10 @@ ACLSHMEM_HOST_API int aclshmem_team_get_config(aclshmem_team_t team, aclshmem_te
 #define shmem_team_get_config aclshmem_team_get_config
 
 
+ACLSHMEM_HOST_API int aclshmem_instance_my_pe(int instance_id);
+
+ACLSHMEM_HOST_API int aclshmem_instance_n_pes(int instance_id);
+
 #ifdef __cplusplus
 }
 #endif

@@ -17,15 +17,13 @@
 static void *transport_mte_lib = NULL;
 static void *transport_rdma_lib = NULL;
 
-uint64_t *host_hash_list;
-
-aclshmemi_host_trans_state_t g_host_state;
-
-int32_t aclshmemi_transport_init(aclshmem_device_host_state_t *g_state, aclshmem_init_optional_attr_t& option_attr) {
+int32_t aclshmemi_transport_init(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state, 
+    aclshmemi_bootstrap_handle_t *boot_handle, aclshmem_init_optional_attr_t &option_attr) {
     // Initialize MTE by default
-    g_host_state.num_choosen_transport = 1;
-    g_host_state.transport_map = (int *)calloc(g_state->npes * g_state->npes, sizeof(int));
-    g_host_state.pe_info = (aclshmemi_transport_pe_info *)calloc(g_state->npes, sizeof(aclshmemi_transport_pe_info));
+    trans_state->num_choosen_transport = 1;
+    trans_state->transport_map = (int *)calloc(aclshmem_state->npes * aclshmem_state->npes, sizeof(int));
+    trans_state->pe_info = (aclshmemi_transport_pe_info *)calloc(aclshmem_state->npes, sizeof(aclshmemi_transport_pe_info));
 
     transport_mte_lib = dlopen("aclshmem_transport_mte.so", RTLD_NOW);
     if (!transport_mte_lib) {
@@ -52,7 +50,7 @@ int32_t aclshmemi_transport_init(aclshmem_device_host_state_t *g_state, aclshmem
     ACLSHMEM_CHECK_RET(rtGetDeviceInfo(device_id, 0, infoTypeSuperpodId, &superpod_id));
         
     aclshmemi_transport_pe_info_t my_info;
-    my_info.pe = g_state->mype;
+    my_info.pe = aclshmem_state->mype;
     my_info.dev_id = device_id;
     my_info.server_id = server_id;
     my_info.superpod_id = superpod_id;
@@ -73,21 +71,21 @@ int32_t aclshmemi_transport_init(aclshmem_device_host_state_t *g_state, aclshmem
     }
     
     // AllGather All pe's host info
-    ACLSHMEM_CHECK_RET((g_boot_handle.is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
-    g_boot_handle.allgather((void *)&my_info, g_host_state.pe_info, sizeof(aclshmemi_transport_pe_info_t), &g_boot_handle);
-    ACLSHMEM_CHECK_RET(init_mte_fn(&g_host_state.choosen_transports[0], g_state));
+    ACLSHMEM_CHECK_RET((boot_handle->is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
+    boot_handle->allgather((void *)&my_info, trans_state->pe_info, sizeof(aclshmemi_transport_pe_info_t), boot_handle);
+    ACLSHMEM_CHECK_RET(init_mte_fn(&trans_state->choosen_transports[0], aclshmem_state));
 
     // If enable RDMA
     if (option_attr.data_op_engine_type & ACLSHMEM_DATA_OP_ROCE) {
-        g_host_state.num_choosen_transport++;
+        trans_state->num_choosen_transport++;
 
         int32_t logicDeviceId = -1;
         rtLibLoader& loader = rtLibLoader::getInstance();
         if (loader.isLoaded()) {
             loader.getLogicDevId(device_id, &logicDeviceId);
         }
-        g_host_state.choosen_transports[1].logical_dev_id = logicDeviceId;
-        g_host_state.choosen_transports[1].dev_id = device_id;
+        trans_state->choosen_transports[1].logical_dev_id = logicDeviceId;
+        trans_state->choosen_transports[1].dev_id = device_id;
 
         transport_rdma_lib = dlopen("aclshmem_transport_rdma.so", RTLD_NOW);
         if (!transport_rdma_lib) {
@@ -102,26 +100,28 @@ int32_t aclshmemi_transport_init(aclshmem_device_host_state_t *g_state, aclshmem
             SHM_LOG_ERROR("Unable to get info from " << "aclshmem_transport_rdma.so" << ".");
             return ACLSHMEM_INVALID_VALUE;
         }
-        ACLSHMEM_CHECK_RET(init_rdma_fn(&g_host_state.choosen_transports[1], g_state));
+        ACLSHMEM_CHECK_RET(init_rdma_fn(&trans_state->choosen_transports[1], aclshmem_state));
     }
 
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_build_transport_map(aclshmem_device_host_state_t *g_state) {
+int32_t aclshmemi_build_transport_map(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state, 
+    aclshmemi_bootstrap_handle_t *boot_handle) {
     int *local_map = NULL;
-    local_map = (int *)calloc(g_state->npes, sizeof(int));
+    local_map = (int *)calloc(aclshmem_state->npes, sizeof(int));
 
     aclshmemi_transport_t t;
 
     // Loop can_access_peer, j = 0 means MTE, j = 1 means RDMA ...
-    for (int j = 0; j < g_host_state.num_choosen_transport; j++) {
-        t = g_host_state.choosen_transports[j];
+    for (int j = 0; j < trans_state->num_choosen_transport; j++) {
+        t = trans_state->choosen_transports[j];
 
-        for (int i = 0; i < g_state->npes; i++) {
+        for (int i = 0; i < aclshmem_state->npes; i++) {
             int reach = 0;
 
-            ACLSHMEM_CHECK_RET(t.can_access_peer(&reach, g_host_state.pe_info + i, g_host_state.pe_info + g_state->mype, &t));
+            ACLSHMEM_CHECK_RET(t.can_access_peer(&reach, trans_state->pe_info + i, trans_state->pe_info + aclshmem_state->mype, &t));
 
             if (reach) {
                 int m = 1 << j;
@@ -130,33 +130,34 @@ int32_t aclshmemi_build_transport_map(aclshmem_device_host_state_t *g_state) {
         }
     }
 
-    for (int i = 0; i < g_state->npes; i++) {
-        g_state->topo_list[i] = static_cast<uint8_t>(local_map[i]);
+    for (int i = 0; i < aclshmem_state->npes; i++) {
+        aclshmem_state->topo_list[i] = static_cast<uint8_t>(local_map[i]);
     }
-    ACLSHMEM_CHECK_RET((g_boot_handle.is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
-    g_boot_handle.allgather(local_map, g_host_state.transport_map, g_state->npes * sizeof(int), &g_boot_handle);
+    ACLSHMEM_CHECK_RET((boot_handle->is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
+    boot_handle->allgather(local_map, trans_state->transport_map, aclshmem_state->npes * sizeof(int), boot_handle);
 
     if (local_map) free(local_map);
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_transport_setup_connections(aclshmem_device_host_state_t *g_state) {
+int32_t aclshmemi_transport_setup_connections(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state) {
     aclshmemi_transport_t t;
     // MTE 
-    t = g_host_state.choosen_transports[0];
+    t = trans_state->choosen_transports[0];
 
     int *mte_peer_list;
     int mte_peer_num = 0;
-    mte_peer_list = (int *)calloc(g_state->npes, sizeof(int));
+    mte_peer_list = (int *)calloc(aclshmem_state->npes, sizeof(int));
 
-    int local_offset = g_state->mype * g_state->npes;
-    for (int i = 0; i < g_state->npes; i++) {
-        if (i == g_state->mype)
+    int local_offset = aclshmem_state->mype * aclshmem_state->npes;
+    for (int i = 0; i < aclshmem_state->npes; i++) {
+        if (i == aclshmem_state->mype)
             continue;
         /* Check if MTE connected. */
-        if (g_host_state.transport_map[local_offset + i] & 0x1) {
-            aclshmemi_transport_pe_info_t *peer_info = (g_host_state.pe_info + i);
-            aclshmemi_transport_pe_info_t *my_info = (g_host_state.pe_info + g_state->mype);
+        if (trans_state->transport_map[local_offset + i] & 0x1) {
+            aclshmemi_transport_pe_info_t *peer_info = (trans_state->pe_info + i);
+            aclshmemi_transport_pe_info_t *my_info = (trans_state->pe_info + aclshmem_state->mype);
             // Only PEs in the same Node need to build up MTE connection.
             if (my_info->server_id == peer_info->server_id) {
                 mte_peer_list[mte_peer_num] = peer_info->dev_id;
@@ -165,44 +166,45 @@ int32_t aclshmemi_transport_setup_connections(aclshmem_device_host_state_t *g_st
         }
     }
 
-    t.connect_peers(&t, mte_peer_list, mte_peer_num, g_state);
+    t.connect_peers(&t, mte_peer_list, mte_peer_num, aclshmem_state);
 
-    if (g_host_state.num_choosen_transport > 1) {
+    if (trans_state->num_choosen_transport > 1) {
         int *rdma_peer_list;
         int rdma_peer_num = 0;
-        rdma_peer_list = (int *)calloc(g_state->npes, sizeof(int));
+        rdma_peer_list = (int *)calloc(aclshmem_state->npes, sizeof(int));
 
-        int local_offset = g_state->mype * g_state->npes;
-        for (int i = 0; i < g_state->npes; i++) {
-            if (i == g_state->mype)
+        int local_offset = aclshmem_state->mype * aclshmem_state->npes;
+        for (int i = 0; i < aclshmem_state->npes; i++) {
+            if (i == aclshmem_state->mype)
                 continue;
-            if (g_host_state.transport_map[local_offset + i] & 2) {
-                aclshmemi_transport_pe_info_t *peer_info = (g_host_state.pe_info + i);
+            if (trans_state->transport_map[local_offset + i] & 2) {
+                aclshmemi_transport_pe_info_t *peer_info = (trans_state->pe_info + i);
                 rdma_peer_list[rdma_peer_num] = peer_info->dev_id;
                 ++rdma_peer_num;
             }
         }
-        t = g_host_state.choosen_transports[1];
-        t.connect_peers(&t, rdma_peer_list, rdma_peer_num, g_state);
+        t = trans_state->choosen_transports[1];
+        t.connect_peers(&t, rdma_peer_list, rdma_peer_num, aclshmem_state);
     }
 
     return 0;
 }
 
-int32_t aclshmemi_transport_finalize(aclshmem_device_host_state_t *g_state) {
+int32_t aclshmemi_transport_finalize(
+    aclshmem_device_host_state_t *aclshmem_state, aclshmemi_host_trans_state_t *trans_state) {
     aclshmemi_transport_t t;
     // MTE 
-    t = g_host_state.choosen_transports[0];
-    t.finalize(&t, g_state);
+    t = trans_state->choosen_transports[0];
+    t.finalize(&t, aclshmem_state);
 
     if (transport_mte_lib != NULL) {
         dlclose(transport_mte_lib);
         transport_mte_lib = NULL;
     }
 
-    if (g_host_state.num_choosen_transport > 1) {
-        t = g_host_state.choosen_transports[1];
-        t.finalize(&t, g_state);
+    if (trans_state->num_choosen_transport > 1) {
+        t = trans_state->choosen_transports[1];
+        t.finalize(&t, aclshmem_state);
 
         if (transport_rdma_lib != NULL) {
             dlclose(transport_rdma_lib);

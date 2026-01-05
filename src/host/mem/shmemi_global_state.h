@@ -32,7 +32,8 @@ struct drv_mem_prop {
 class global_state_reigister {
 public:
     global_state_reigister();
-    global_state_reigister(int device_id);
+    global_state_reigister(int device_id, int instance_id);
+    global_state_reigister(int device_id, uint64_t meta_ptr);
 
     ~global_state_reigister();
 
@@ -40,10 +41,12 @@ public:
     int get_init_status();
 private:
     void *device_ptr_ = nullptr;
+    uint64_t meta_ptr_ = 0;
 
     drv_mem_handle_t *alloc_handle;
 
     int device_id_;
+    int instance_id_;
 
     // 1 means no-init
     int init_status_ = 1;

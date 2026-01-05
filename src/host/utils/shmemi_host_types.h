@@ -10,10 +10,62 @@
 #ifndef SHMEMI_HOST_TYPES_H
 #define SHMEMI_HOST_TYPES_H
 
+#include <stdlib.h>
+#include <iostream>
+#include <vector>
+
 #define ACLSHMEM_MAX_TRANSPORT_NUM 16
 
 #include "host_device/shmem_common_types.h"
 #define ACLSHMEM_MAX_HANDLE_IP_PORT_LEN 64
+
+#define DEFAULT_MY_PE (-1)
+#define DEFAULT_N_PES (-1)
+
+// device_host_state_initializer
+#define ACLSHMEM_DEVICE_HOST_STATE_INITIALIZER                                                      \
+    {                                                                                               \
+        (1 << 16) + sizeof(aclshmem_device_host_state_t),   /* version */                           \
+        (DEFAULT_MY_PE),                                    /* mype */                              \
+        (DEFAULT_N_PES),                                    /* npes */                              \
+        NULL,                                               /* heap_base */                         \
+        NULL,                                               /* host_heap_base */                    \
+        NULL,                                               /* p2p_device_heap_base */              \
+        NULL,                                               /* rdma_device_heap_base */             \
+        NULL,                                               /* sdma_device_heap_base */             \
+        NULL,                                               /* p2p_heap_host_base */                \
+        NULL,                                               /* rdma_heap_host_base */               \
+        NULL,                                               /* sdma_heap_host_base */               \
+        {},                                                 /* topo_list */                         \
+        SIZE_MAX,                                           /* heap_size */                         \
+        {NULL},                                             /* team_pools */                        \
+        0,                                                  /* sync_pool */                         \
+        0,                                                  /* sync_counter */                      \
+        0,                                                  /* core_sync_pool */                    \
+        0,                                                  /* core_sync_counter */                 \
+        false,                                              /* aclshmem_is_aclshmem_initialized */  \
+        false,                                              /* aclshmem_is_aclshmem_created */      \
+        {0, 16 * 1024, 0},                                  /* aclshmem_mte_config */               \
+        0,                                                  /* qp_info */                           \
+    }
+
+// bootstrap_handle_initializer
+#define ACLSHMEM_BOOTSTARP_HANDLE_INITIALIZER                                           \
+    {                                                                                   \
+        (DEFAULT_MY_PE),                            /* mype */                          \
+        (DEFAULT_N_PES),                            /* npes */                          \
+        NULL,                                       /* bootstrap_state */               \
+        NULL,                                       /* finalize */                      \
+        NULL,                                       /* allgather */                     \
+        NULL,                                       /* barrier */                       \
+        NULL,                                       /* alltoall */                      \
+        NULL,                                       /* global_exit */                   \
+        NULL,                                       /* pre_init_ops */                  \
+        false,                                      /* is_bootstraped */                \
+        {0},                                        /* ipport */                        \
+        false,                                      /* use_attr_ipport */               \
+    }
+
 typedef struct aclshmemi_bootstrap_attr {
     aclshmemi_bootstrap_attr() : initialize_mf(0), mpi_comm(NULL), uid_args(NULL)
     {}
@@ -108,4 +160,8 @@ typedef struct {
 
 extern aclshmemi_bootstrap_handle_t g_boot_handle;
 extern aclshmemi_host_trans_state_t g_host_state;
+
+extern int g_instance_counter;
+extern std::vector<uint64_t> g_instance_heap_base;
+
 #endif // ACLSHMEMI_HOST_TYPES_H

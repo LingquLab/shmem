@@ -79,6 +79,16 @@ ACLSHMEM_DEVICE int aclshmem_team_pe_mapping(aclshmem_team_t team, int pe)
     return team_ptr->pe_mapping[pe];
 }
 
+ACLSHMEM_DEVICE int aclshmemx_my_pe(int instance_id)
+{
+    return aclshmemx_get_state(instance_id)->mype;
+}
+
+ACLSHMEM_DEVICE int aclshmemx_n_pes(int instance_id)
+{
+    return aclshmemx_get_state(instance_id)->npes;
+}
+
 #ifdef __cplusplus
 }
 #endif

@@ -73,6 +73,7 @@ function(aclshmem_add_collective_example NAME)
 endfunction()
 
 foreach(EXAMPLE
+    multi_instance
     kv_shuffle
     allgather
     allgather_matmul

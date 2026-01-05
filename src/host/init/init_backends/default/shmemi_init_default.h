@@ -18,6 +18,7 @@
 
 #include "mem/shmemi_global_state.h"
 #include "mem/shmemi_heap_base.h"
+#include "mem/shmemi_heap.h"
 
 #include "init/bootstrap/shmemi_bootstrap.h"
 
@@ -41,18 +42,25 @@ public:
     int transport_finalize() override;
     void aclshmemi_global_exit(int status) override;
     int aclshmemi_control_barrier_all() override;
+
+    int bind_bootstrap_handle(aclshmemi_bootstrap_handle_t *outer_boot_handle);
+    int bind_transport_state(aclshmemi_host_trans_state_t *transport_host_state);
 private:
     int mype;
     int npes;
     int device_id;
+    int instance_id;
+
     aclshmem_device_host_state_t *host_state_;
     aclshmem_device_host_state_t *device_state_;
+    aclshmemi_host_trans_state_t *transport_state;
+    aclshmemi_bootstrap_handle_t *boot_handle;
 
     // global_state
     global_state_reigister *global_state_d = nullptr;
 
     // heap_obj
-    std::unique_ptr<aclshmem_symmetric_heap_base> heap_obj = nullptr;
+    aclshmem_symmetric_heap *heap_obj = nullptr;
     // host side mem heap_obj
     std::unique_ptr<aclshmem_symmetric_heap_base> host_heap_obj = nullptr;
     aclshmem_init_optional_attr_t option_attr_;

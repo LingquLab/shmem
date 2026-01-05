@@ -14,6 +14,9 @@
 
 aclshmem_symmetric_heap::aclshmem_symmetric_heap(int pe_id, int pe_size, int dev_id, aclshmem_mem_type_t mem_type): mype(pe_id), npes(pe_size), device_id(dev_id)
 {
+    boot_handle_ = &g_boot_handle;
+    transport_state_ = &g_host_state;
+    
     pid_list.resize(pe_size);
     sdid_list.resize(pe_size);
 
@@ -73,16 +76,16 @@ int aclshmem_symmetric_heap::export_pid()
 int aclshmem_symmetric_heap::import_pid()
 {
     // Get all pids
-    ACLSHMEM_CHECK_RET((g_boot_handle.is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
-    g_boot_handle.allgather(&my_pid, pid_list.data(), 1 * sizeof(int), &g_boot_handle);
+    ACLSHMEM_CHECK_RET((boot_handle_->is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
+    boot_handle_->allgather(&my_pid, pid_list.data(), 1 * sizeof(int), boot_handle_);
 
     // Get all sdids
-    g_boot_handle.allgather(&my_sdid, sdid_list.data(), 1 * sizeof(int64_t), &g_boot_handle);
+    boot_handle_->allgather(&my_sdid, sdid_list.data(), 1 * sizeof(int64_t), boot_handle_);
 
     // Set Sdid and pid into Shared Memory
     int local_offset = mype * npes;
     for (int i = 0; i < npes; i++) {
-        if (i == mype || !(g_host_state.transport_map[local_offset + i] & 0x1)) {
+        if (i == mype || !(transport_state_->transport_map[local_offset + i] & 0x1)) {
             continue;
         }
         ACLSHMEM_CHECK_RET(rtSetIpcMemorySuperPodPid(memory_name.c_str(), sdid_list[i], &pid_list[i], 1));
@@ -93,15 +96,15 @@ int aclshmem_symmetric_heap::import_pid()
 
 int aclshmem_symmetric_heap::import_memory()
 {
-    ACLSHMEM_CHECK_RET((g_boot_handle.is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
-    g_boot_handle.allgather(memory_name.c_str(), names, IPC_NAME_SIZE, &g_boot_handle);
+    ACLSHMEM_CHECK_RET((boot_handle_->is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
+    boot_handle_->allgather(memory_name.c_str(), names, IPC_NAME_SIZE, boot_handle_);
 
     static std::mutex mut;
     std::lock_guard<std::mutex> lock(mut);
 
     int local_offset = mype * npes;
     for (int i = 0; i < npes; i++) {
-        if (i == mype || !(g_host_state.transport_map[local_offset + i] & 0x1)) {
+        if (i == mype || !(transport_state_->transport_map[local_offset + i] & 0x1)) {
             continue;
         }
         ACLSHMEM_CHECK_RET(rtIpcOpenMemory(reinterpret_cast<void **>(&peer_heap_base_p2p_[i]), names[i]));
@@ -131,8 +134,8 @@ int aclshmem_symmetric_heap::remove_heap()
     }
 
     // This barrier is necessary, otherwise Unmap will fail.
-    ACLSHMEM_CHECK_RET((g_boot_handle.is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
-    g_boot_handle.barrier(&g_boot_handle);
+    ACLSHMEM_CHECK_RET((boot_handle_->is_bootstraped != true), "boot_handle not bootstraped, Please check if the method call occurs before initialization or after finalization.", ACLSHMEM_BOOTSTRAP_ERROR);
+    boot_handle_->barrier(boot_handle_);
 
     ACLSHMEM_CHECK_RET(rtIpcDestroyMemoryName(memory_name.c_str()));
 
@@ -159,4 +162,26 @@ void *aclshmem_symmetric_heap::get_heap_base()
 void *aclshmem_symmetric_heap::get_peer_heap_base_p2p(int pe_id)
 {
     return peer_heap_base_p2p_[pe_id];
+}
+
+int aclshmem_symmetric_heap::bind_bootstrap_handle(aclshmemi_bootstrap_handle_t *boot_handle)
+{
+    if (boot_handle != NULL) {
+        this->boot_handle_ = boot_handle;
+    }
+    else {
+        SHM_LOG_ERROR("Input boot_handle is NULL !!");
+    }
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmem_symmetric_heap::bind_transport_state(aclshmemi_host_trans_state_t *trans_state)
+{
+    if (trans_state != NULL) {
+        this->transport_state_ = trans_state;
+    }
+    else {
+        SHM_LOG_ERROR("Input host_state is NULL !!");
+    }
+    return ACLSHMEM_SUCCESS;
 }

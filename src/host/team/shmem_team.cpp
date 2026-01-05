@@ -69,15 +69,15 @@ inline int32_t device_team_update(int team_idx, aclshmemx_team_t *host_team_ptr)
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_team_init_sync_pool()
+int32_t aclshmemi_team_init_sync_pool(int32_t instance_id, aclshmem_device_host_state_t *state)
 {
-    g_state.sync_pool = (uint64_t)aclshmem_malloc(SYNC_POOL_SIZE);
-    if (g_state.sync_pool == 0) {
+    state->sync_pool = (uint64_t)aclshmem_ms_malloc(instance_id, SYNC_POOL_SIZE);
+    if (state->sync_pool == 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("malloc sync pool failed.");
         return ACLSHMEM_INNER_ERROR;
     }
-    auto ret = aclrtMemset((void *)g_state.sync_pool, SYNC_POOL_SIZE, 0, SYNC_POOL_SIZE);
+    auto ret = aclrtMemset((void *)state->sync_pool, SYNC_POOL_SIZE, 0, SYNC_POOL_SIZE);
     if (ret != 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("memset sync pool failed. ret=" << ret);
@@ -86,15 +86,15 @@ int32_t aclshmemi_team_init_sync_pool()
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_team_init_sync_counter()
+int32_t aclshmemi_team_init_sync_counter(int32_t instance_id, aclshmem_device_host_state_t *state)
 {
-    g_state.sync_counter = (uint64_t)aclshmem_malloc(SYNC_COUNTERS_SIZE);
-    if (g_state.sync_counter == 0) {
+    state->sync_counter = (uint64_t)aclshmem_ms_malloc(instance_id, SYNC_COUNTERS_SIZE);
+    if (state->sync_counter == 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("malloc sync counter failed.");
         return ACLSHMEM_INNER_ERROR;
     }
-    auto ret = aclrtMemset((void *)g_state.sync_counter, SYNC_COUNTERS_SIZE, 0, SYNC_COUNTERS_SIZE);
+    auto ret = aclrtMemset((void *)state->sync_counter, SYNC_COUNTERS_SIZE, 0, SYNC_COUNTERS_SIZE);
     if (ret != 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("memset sync counter failed.");
@@ -103,15 +103,15 @@ int32_t aclshmemi_team_init_sync_counter()
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_team_init_core_sync_pool()
+int32_t aclshmemi_team_init_core_sync_pool(int32_t instance_id, aclshmem_device_host_state_t *state)
 {
-    auto ret = aclrtMalloc((void **)&(g_state.core_sync_pool), ACLSHMEM_CORE_SYNC_POOL_SIZE, ACL_MEM_MALLOC_HUGE_FIRST);
-    if (ret != 0 || g_state.core_sync_pool == 0) {
+    auto ret = aclrtMalloc((void **)&(state->core_sync_pool), ACLSHMEM_CORE_SYNC_POOL_SIZE, ACL_MEM_MALLOC_HUGE_FIRST);
+    if (ret != 0 || state->core_sync_pool == 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("malloc core sync pool failed.");
         return ACLSHMEM_INNER_ERROR;
     }
-    ret = aclrtMemset((void *)g_state.core_sync_pool, ACLSHMEM_CORE_SYNC_POOL_SIZE, 0, ACLSHMEM_CORE_SYNC_POOL_SIZE);
+    ret = aclrtMemset((void *)state->core_sync_pool, ACLSHMEM_CORE_SYNC_POOL_SIZE, 0, ACLSHMEM_CORE_SYNC_POOL_SIZE);
     if (ret != 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("memset core sync pool failed.");
@@ -120,22 +120,47 @@ int32_t aclshmemi_team_init_core_sync_pool()
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmemi_team_init_core_sync_counter()
+int32_t aclshmemi_team_init_core_sync_counter(int32_t instance_id, aclshmem_device_host_state_t *state)
 {
-    auto ret = aclrtMalloc((void **)&(g_state.core_sync_counter), ACLSHMEM_CORE_SYNC_COUNTER_SIZE,
+    auto ret = aclrtMalloc((void **)&(state->core_sync_counter), ACLSHMEM_CORE_SYNC_COUNTER_SIZE,
         ACL_MEM_MALLOC_HUGE_FIRST);
-    if (ret != 0 || g_state.core_sync_counter == 0) {
+    if (ret != 0 || state->core_sync_counter == 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("malloc core sync counter failed.");
         return ACLSHMEM_INNER_ERROR;
     }
-    ret = aclrtMemset((void *)g_state.core_sync_counter, ACLSHMEM_CORE_SYNC_COUNTER_SIZE, 0, ACLSHMEM_CORE_SYNC_COUNTER_SIZE);
+    ret = aclrtMemset((void *)state->core_sync_counter, ACLSHMEM_CORE_SYNC_COUNTER_SIZE, 0, ACLSHMEM_CORE_SYNC_COUNTER_SIZE);
     if (ret != 0) {
         aclshmemi_team_finalize();
         SHM_LOG_ERROR("memset core sync counter failed.");
         return ACLSHMEM_INNER_ERROR;
     }
     return ACLSHMEM_SUCCESS;
+}
+
+int32_t aclshmemi_sync_buffer_init(int32_t instance_id, aclshmem_device_host_state_t *state)
+{
+    auto ret = aclshmemi_team_init_sync_pool(instance_id, state);
+    if (ret != 0) {
+        return ret;
+    }
+
+    ret = aclshmemi_team_init_sync_counter(instance_id, state);
+    if (ret != 0) {
+        return ret;
+    }
+
+    ret = aclshmemi_team_init_core_sync_pool(instance_id, state);
+    if (ret != 0) {
+        return ret;
+    }
+
+    ret = aclshmemi_team_init_core_sync_counter(instance_id, state);
+    if (ret != 0) {
+        return ret;
+    }
+
+    return ret;
 }
 
 int32_t aclshmemi_team_init(int32_t rank, int32_t size)
@@ -162,22 +187,17 @@ int32_t aclshmemi_team_init(int32_t rank, int32_t size)
     ACLSHMEM_CHECK_RET(device_team_update(ACLSHMEM_TEAM_WORLD, &aclshmem_team_world));
 
     /* Initialize TEAM SYNC */
-    auto ret = aclshmemi_team_init_sync_pool();
-    if (ret != 0) {
-        return ret;
-    }
+    auto ret = aclshmemi_sync_buffer_init(0, &g_state);
 
-    ret = aclshmemi_team_init_sync_counter();
-    if (ret != 0) {
-        return ret;
-    }
+    return ret;
+}
 
-    ret = aclshmemi_team_init_core_sync_pool();
-    if (ret != 0) {
-        return ret;
-    }
+int32_t aclshmemi_instance_team_init(int instance_id, aclshmem_device_host_state_t *state)
+{
+    /* Initialize TEAM SYNC */
+    auto ret = aclshmemi_sync_buffer_init(instance_id, state);
 
-    return aclshmemi_team_init_core_sync_counter();
+    return ret;
 }
 
 int32_t first_free_idx_fetch()
@@ -192,6 +212,28 @@ int32_t first_free_idx_fetch()
     return -1;
 }
 
+int32_t aclshmemi_sync_buffer_finalize(int32_t instance_id, aclshmem_device_host_state_t *state)
+{
+    if (state->sync_counter != 0) {
+        aclshmem_ms_free(instance_id, reinterpret_cast<void *>(state->sync_counter));
+        state->sync_counter = 0;
+    }
+    if (state->sync_pool != 0) {
+        aclshmem_ms_free(instance_id, reinterpret_cast<void *>(state->sync_pool));
+        state->sync_pool = 0;
+    }
+    if (state->core_sync_counter != 0) {
+        ACLSHMEM_CHECK_RET(aclrtFree(reinterpret_cast<void *>(state->core_sync_counter)));
+        state->core_sync_counter = 0;
+    }
+    if (state->core_sync_pool != 0) {
+        ACLSHMEM_CHECK_RET(aclrtFree(reinterpret_cast<void *>(state->core_sync_pool)));
+        state->core_sync_pool = 0;
+    }
+
+    return ACLSHMEM_SUCCESS;
+}
+
 int32_t aclshmemi_team_finalize()
 {
     /* Destroy all undestroyed teams */
@@ -203,28 +245,23 @@ int32_t aclshmemi_team_finalize()
         }
     }
 
-    if (g_state.sync_counter != 0) {
-        aclshmem_free(reinterpret_cast<void *>(g_state.sync_counter));
-        g_state.sync_counter = 0;
-    }
-    if (g_state.sync_pool != 0) {
-        aclshmem_free(reinterpret_cast<void *>(g_state.sync_pool));
-        g_state.sync_pool = 0;
-    }
-    if (g_state.core_sync_counter != 0) {
-        ACLSHMEM_CHECK_RET(aclrtFree(reinterpret_cast<void *>(g_state.core_sync_counter)));
-        g_state.core_sync_counter = 0;
-    }
-    if (g_state.core_sync_pool != 0) {
-        ACLSHMEM_CHECK_RET(aclrtFree(reinterpret_cast<void *>(g_state.core_sync_pool)));
-        g_state.core_sync_pool = 0;
-    }
+    /* Destroy all teams buffer */
+    aclshmemi_sync_buffer_finalize(0, &g_state);
+
+    /* Destroy teams container */
     if (g_aclshmem_team_pool != nullptr) {
         free(g_aclshmem_team_pool);
         g_aclshmem_team_pool = nullptr;
     }
     return 0;
 }
+
+int32_t aclshmemi_instance_team_finalize(int instance_id, aclshmem_device_host_state_t *state)
+{
+    int ret = aclshmemi_sync_buffer_finalize(instance_id, state);
+    return ret;
+}
+
 void aclshmemi_team_populate_from_world_pe_mapping(aclshmemx_team_t *team)
 {
     for (int i = 0; i < team->size; i++) {
@@ -484,6 +521,18 @@ int32_t aclshmem_my_pe(void)
 int32_t aclshmem_n_pes(void)
 {
     return g_state.npes;
+}
+
+int aclshmem_instance_my_pe(int instance_id)
+{
+    aclshmem_instance *inst = g_instance_map[instance_id];
+    return inst->state.mype;
+}
+
+int aclshmem_instance_n_pes(int instance_id)
+{
+    aclshmem_instance *inst = g_instance_map[instance_id];
+    return inst->state.npes;
 }
 
 int32_t aclshmem_team_my_pe(aclshmem_team_t team)

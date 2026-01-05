@@ -556,3 +556,96 @@ void aclshmemx_free(void *ptr, aclshmem_mem_type_t mem_type)
 
     SHM_LOG_DEBUG("aclshmem_free " << ret);
 }
+
+void *aclshmem_ms_malloc(int instance_id, size_t size)
+{
+    if (instance_id == 0) {
+        return aclshmem_malloc(size);
+    }
+
+    aclshmem_instance *inst = g_instance_map[instance_id];
+
+    if (inst->memory_manager == nullptr) {
+        SHM_LOG_ERROR("ACLSHMEM Instance " << instance_id << " memory heap not initialized.");
+        return nullptr;
+    }
+
+    void *ptr = inst->memory_manager->allocate(size);
+    SHM_LOG_DEBUG("ACLSHMEM Instance " << instance_id << " shmem_malloc(" << size << ")");
+    // auto ret = shmemx_control_barrier_all(instance_id);
+    int ret = 0;
+    if (ret != 0) {
+        SHM_LOG_ERROR("ACLSHMEM Instance " << instance_id << " malloc mem barrier failed, ret: " << ret);
+        if (ptr != nullptr) {
+            inst->memory_manager->release(ptr);
+            ptr = nullptr;
+        }
+    }
+    return ptr;
+}
+
+void *aclshmem_ms_calloc(int instance_id, size_t nmemb, size_t size)
+{
+    if (instance_id == 0) {
+        return aclshmem_calloc(nmemb, size);
+    }
+
+    aclshmem_instance *inst = g_instance_map[instance_id];
+
+    if (inst->memory_manager == nullptr) {
+        SHM_LOG_ERROR("SHMEM Instance " << instance_id << " memory heap not initialized.");
+        return nullptr;
+    }
+
+    uint64_t instance_heap_size = inst->state.heap_size;
+    SHM_ASSERT_MULTIPLY_OVERFLOW(nmemb, size, instance_heap_size, nullptr);
+
+    auto total_size = nmemb * size;
+    auto ptr = inst->memory_manager->allocate(total_size);
+    if (ptr != nullptr) {
+        auto ret = aclrtMemset(ptr, size, 0, size);
+        if (ret != 0) {
+            SHM_LOG_ERROR("SHMEM Instance " << instance_id << " shmem_calloc(" << nmemb << ", " << size << ") memset failed: " << ret);
+            inst->memory_manager->release(ptr);
+            ptr = nullptr;
+        }
+    }
+
+    // auto ret = shmemx_control_barrier_all(instance_id);
+    int ret = 0;
+    if (ret != 0) {
+        SHM_LOG_ERROR("SHMEM Instance " << instance_id << " calloc mem barrier failed, ret: " << ret);
+        if (ptr != nullptr) {
+            inst->memory_manager->release(ptr);
+            ptr = nullptr;
+        }
+    }
+
+    SHM_LOG_DEBUG("SHMEM Instance " << instance_id << "shmem_calloc(" << nmemb << ", " << size << ")");
+    return ptr;
+}
+
+void aclshmem_ms_free(int instance_id, void *ptr)
+{
+    if (instance_id == 0) {
+        return aclshmem_free(ptr);
+    }
+
+    aclshmem_instance *inst = g_instance_map[instance_id];
+
+    if (inst->memory_manager == nullptr) {
+        SHM_LOG_ERROR("SHMEM Instance " << instance_id << " memory heap not initialized.");
+        return;
+    }
+
+    if (ptr == nullptr) {
+        return;
+    }
+
+    auto ret = inst->memory_manager->release(ptr);
+    if (ret != 0) {
+        SHM_LOG_ERROR("SHMEM Instance " << instance_id << " release failed: " << ret);
+    }
+
+    SHM_LOG_DEBUG("shmemx_free " << ret);
+}
