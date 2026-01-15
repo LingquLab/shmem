@@ -66,8 +66,6 @@ int32_t test_set_attr(int32_t my_pe, int32_t n_pes, uint64_t local_mem_size, con
                                DEFAULT_TIMEOUT, DEFAULT_TIMEOUT};
     attributes->comm_args = reinterpret_cast<void *>(&default_flag_uid);
     aclshmemx_uniqueid_t *uid_args = (aclshmemx_uniqueid_t *)(attributes->comm_args);
-    uid_args->my_pe = my_pe;
-    uid_args->n_pes = n_pes;
 
     return ACLSHMEM_SUCCESS;
 }
@@ -97,14 +95,14 @@ int group_all_gather(int instance_id)
     }
     outFile << "M,N,Time(us)\n";
 
-    int rank_id = aclshmem_instance_my_pe(instance_id);
-    int n_ranks = aclshmem_instance_n_pes(instance_id);
+    int rank_id = aclshmem_my_pe();
+    int n_ranks = aclshmem_n_pes();
 
     // magic is used to sync.
     int magic = 1;
 
     for (int i = 0; i < test_cases.size(); i++) {
-        if (aclshmem_instance_my_pe(instance_id) == 0) {
+        if (aclshmem_my_pe() == 0) {
             printf("Instance %d, Case: %d Started. \n", instance_id, test_cases[i]);
         }
 
@@ -145,7 +143,7 @@ int group_all_gather(int instance_id)
 
         // sync Buffer + data Buffer
         int aiv_num = BLOCK_NUM;
-        void *ptr = aclshmem_ms_malloc(instance_id, aiv_num * SYNC_FLAG_INTERVAL * sizeof(T) + GVA_BUFF_MAX_SIZE / sizeof(T));
+        void *ptr = aclshmem_malloc(aiv_num * SYNC_FLAG_INTERVAL * sizeof(T) + GVA_BUFF_MAX_SIZE / sizeof(T));
 
         // AllGather
         int PERF_TIMES = 50;
@@ -174,13 +172,13 @@ int group_all_gather(int instance_id)
         status = aclrtFreeHost(output_host);
         status = aclrtFreeHost(input_host);
         
-        aclshmem_ms_free(instance_id, ptr);
+        aclshmem_free(ptr);
         aclrtFree(output_ptr);
         aclrtFree(input_ptr);
 
         outFile << 1 << "," << trans_size << "," << " " << "\n";
 
-        if (aclshmem_instance_my_pe(instance_id) == 0) {
+        if (aclshmem_my_pe() == 0) {
             printf("Instance %d, Case: %d Finised !! Result Correct !!. \n", instance_id, test_cases[i]);
         }
     }
@@ -206,53 +204,37 @@ int main(int argc, char *argv[])
     uint64_t local_mem_size = 1024UL * 1024UL * 1024;
 
     // ### Instance 0 Init
-    int inst0_id;
+    aclshmemx_init_attr_t inst0_attr;
+    inst0_attr.instance_id = 10000;
     std::vector<int> inst0_devices = {0, 1, 2, 3, 4, 5, 6, 7};
     if (std::find(inst0_devices.begin(), inst0_devices.end(), device_id) != inst0_devices.end()) {
         ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
-        aclshmemx_init_attr_t inst0_attr;
-        int local_rank_id = std::distance(inst0_devices.begin(), 
-                                          std::find(inst0_devices.begin(), inst0_devices.end(), device_id));
+        
+        int local_rank_id = 
+            std::distance(inst0_devices.begin(), std::find(inst0_devices.begin(), inst0_devices.end(), device_id));
         status = test_set_attr(local_rank_id, inst0_devices.size(), local_mem_size, ipport, &inst0_attr);
-        status = aclshmem_instance_init_attr(&inst0_id, ACLSHMEMX_INIT_WITH_DEFAULT, &inst0_attr);
+        status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst0_attr);
 
-        void *ptr = aclshmem_ms_malloc(inst0_id, 1024);
-        aclshmem_ms_free(inst0_id, ptr);
+        // void *ptr = aclshmem_malloc(1024);
+        // aclshmem_free(ptr);
+        // printf("Instance %d malloc and free success ! \n", inst0_attr->instance_id);
 
-        printf("Instance %d malloc and free success ! \n", inst0_id);
-
-        void *calloc_ptr = aclshmem_ms_calloc(inst0_id, 2, 1024);
-        aclshmem_ms_free(inst0_id, calloc_ptr);
-
-        printf("Instance %d calloc and free success ! \n", inst0_id);
-
-        status = group_all_gather<int>(inst0_id);
+        // status = group_all_gather<int>(inst0_id);
     }
 
     sleep(3);
     
     // ### Instance 1 Init
-    int inst1_id;
+    aclshmemx_init_attr_t inst1_attr;
+    inst1_attr.instance_id = 20000;
     std::vector<int> inst1_devices = {1, 3, 5, 7};
     if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
         ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
-        aclshmemx_init_attr_t inst1_attr;
-        int local_rank_id = std::distance(inst1_devices.begin(), 
-                                          std::find(inst1_devices.begin(), inst1_devices.end(), device_id));
+        
+        int local_rank_id = 
+            std::distance(inst1_devices.begin(), std::find(inst1_devices.begin(), inst1_devices.end(), device_id));
         status = test_set_attr(local_rank_id, inst1_devices.size(), local_mem_size, ipport, &inst1_attr);
-        status = aclshmem_instance_init_attr(&inst1_id, ACLSHMEMX_INIT_WITH_DEFAULT, &inst1_attr);
-
-        void *ptr = aclshmem_ms_malloc(inst1_id, 1024);
-        aclshmem_ms_free(inst1_id, ptr);
-
-        printf("Instance %d malloc and free success ! \n", inst1_id);
-
-        void *calloc_ptr = aclshmem_ms_calloc(inst1_id, 2, 1024);
-        aclshmem_ms_free(inst1_id, calloc_ptr);
-
-        printf("Instance %d calloc and free success ! \n", inst1_id);
-
-        status = group_all_gather<int>(inst1_id);
+        status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst1_attr);
     }
 
     // do something on multi-stream
@@ -260,12 +242,14 @@ int main(int argc, char *argv[])
 
     // ### Instance 1 Finalize
     if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
-        status = aclshmem_instance_finalize(inst1_id);
+        status = aclshmem_finalize(inst1_attr.instance_id);
+        printf("Instance %lu finalize success ! \n", inst1_attr.instance_id);
     }
 
     // ### Instance 0 Finalize
     if (std::find(inst0_devices.begin(), inst0_devices.end(), device_id) != inst0_devices.end()) {
-        status = aclshmem_instance_finalize(inst0_id);
+        status = aclshmem_finalize(inst0_attr.instance_id);
+        printf("Instance %lu finalize success ! \n", inst0_attr.instance_id);
     }
 
     status = aclrtResetDevice(device_id);

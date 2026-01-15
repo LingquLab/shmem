@@ -364,6 +364,12 @@ typedef struct {
     uint32_t default_block_num; ///< Default block count on the host, used for memory/task block management
 } aclshmem_host_state_t;
 
+typedef struct {
+    void *instance_ptr;     // ptr of aclshmem_instance(Only can access by Host)
+    uint64_t id;            // instance's id
+    uint64_t offset;        // instance's state hardcore offset on device side
+} aclshmem_instance_ctx;
+
 /**@} */ // end of group_structs
 
 #ifdef __cplusplus

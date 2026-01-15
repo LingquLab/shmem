@@ -17,9 +17,9 @@ int32_t aclshmemi_team_init(int32_t rank, int32_t size);
 
 int32_t aclshmemi_team_finalize();
 
-int32_t aclshmemi_instance_team_init(int instance_id, aclshmem_device_host_state_t *state);
+int32_t aclshmemi_instance_team_init(aclshmem_device_host_state_t *state);
 
-int32_t aclshmemi_instance_team_finalize(int instance_id, aclshmem_device_host_state_t *state);
+int32_t aclshmemi_instance_team_finalize(aclshmem_device_host_state_t *state);
 
 void aclshmemi_team_populate_from_world_pe_mapping(aclshmemx_team_t *team);
 

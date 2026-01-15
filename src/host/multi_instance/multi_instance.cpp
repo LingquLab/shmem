@@ -18,6 +18,9 @@ int aclshmem_instance::set_attr(aclshmemx_init_attr_t *attributes) {
         return ACLSHMEM_INVALID_VALUE;
     }
 
+    rank_id = attributes->my_pe;
+    rank_size = attributes->n_pes;
+
     return ACLSHMEM_SUCCESS;
 }
 
@@ -44,7 +47,7 @@ int aclshmem_instance::memory_manager_init() {
 
 int aclshmem_instance::team_init() {
     /* Initialize TEAM SYNC */
-    int ret = aclshmemi_instance_team_init(instance_id, &state);
+    int ret = aclshmemi_instance_team_init(&state);
     return ret;
 }
 
@@ -57,7 +60,7 @@ int aclshmem_instance::sync_finalize() {
 }
 
 int aclshmem_instance::team_finalize() {
-    int ret = aclshmemi_instance_team_finalize(instance_id, &state);
+    int ret = aclshmemi_instance_team_finalize(&state);
     return ret;
 }
 

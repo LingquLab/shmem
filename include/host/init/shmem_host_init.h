@@ -70,7 +70,7 @@ ACLSHMEM_HOST_API int aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags,
  *
  * @return Returns 0 on success or an error code on failure
  */
-ACLSHMEM_HOST_API int aclshmem_finalize(void);
+ACLSHMEM_HOST_API int aclshmem_finalize(uint64_t instance_id = 0);
 #define shmem_finalize aclshmem_finalize
 
 
@@ -131,6 +131,14 @@ ACLSHMEM_HOST_API int32_t aclshmemx_set_conf_store_tls(bool enable, const char *
 ACLSHMEM_HOST_API int aclshmem_instance_init_attr(int *instance_id, aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes);
 
 ACLSHMEM_HOST_API int aclshmem_instance_finalize(int instance_id);
+
+ACLSHMEM_HOST_API int aclshmem_instance_ctx_create(uint64_t instance_id);
+
+ACLSHMEM_HOST_API int aclshmem_instance_ctx_destory(uint64_t instance_id);
+
+ACLSHMEM_HOST_API aclshmem_instance_ctx* aclshmem_instance_ctx_get();
+
+ACLSHMEM_HOST_API int aclshmem_instance_ctx_set(uint64_t instance_id);
 
 #ifdef __cplusplus
 }

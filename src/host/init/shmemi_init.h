@@ -23,6 +23,8 @@ extern aclshmemi_init_base* init_manager;
 
 extern std::map<int, aclshmem_instance*> g_instance_map;
 
+extern aclshmem_instance_ctx *g_instance_ctx;
+
 int32_t aclshmemi_control_barrier_all();
 
 int32_t update_device_state(void);

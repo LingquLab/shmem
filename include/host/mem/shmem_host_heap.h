@@ -100,12 +100,6 @@ ACLSHMEM_HOST_API void *aclshmemx_align(size_t alignment, size_t size, aclshmem_
  */
 ACLSHMEM_HOST_API void aclshmemx_free(void *ptr, aclshmem_mem_type_t mem_type = DEVICE_SIDE);
 
-ACLSHMEM_HOST_API void *aclshmem_ms_malloc(int instance_id, size_t size);
-
-ACLSHMEM_HOST_API void *aclshmem_ms_calloc(int instance_id, size_t nmemb, size_t size);
-
-ACLSHMEM_HOST_API void aclshmem_ms_free(int instance_id, void *ptr);
-
 #ifdef __cplusplus
 }
 #endif
