@@ -77,10 +77,6 @@ ACLSHMEM_DEVICE int aclshmem_team_translate_pe(aclshmem_team_t src_team, int src
  */
 ACLSHMEM_DEVICE int aclshmem_team_pe_mapping(aclshmem_team_t team, int pe);
 
-ACLSHMEM_DEVICE int aclshmemx_my_pe(int instance_id);
-
-ACLSHMEM_DEVICE int aclshmemx_n_pes(int instance_id);
-
 #ifdef __cplusplus
 }
 #endif

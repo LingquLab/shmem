@@ -31,9 +31,19 @@ aclshmemi_init_default::aclshmemi_init_default(aclshmemx_init_attr_t *attr, acls
 aclshmemi_init_default::~aclshmemi_init_default()
 {}
 
+int aclshmemi_init_default::init_device_state(uint64_t fixed_ptr)
+{
+    global_state_d = new global_state_reigister(device_id, fixed_ptr);
+    device_state_ = (aclshmem_device_host_state_t *)std::calloc(1, sizeof(aclshmem_device_host_state_t));
+    if (global_state_d->get_init_status() != 0) {
+        SHM_LOG_ERROR("global_state reigister error");
+    }
+    return ACLSHMEM_SUCCESS;
+}
+
 int aclshmemi_init_default::init_device_state()
 {
-    global_state_d = new global_state_reigister(device_id, instance_id);
+    global_state_d = new global_state_reigister(device_id);
     device_state_ = (aclshmem_device_host_state_t *)std::calloc(1, sizeof(aclshmem_device_host_state_t));
     if (global_state_d->get_init_status() != 0) {
         SHM_LOG_ERROR("global_state reigister error");
@@ -75,6 +85,7 @@ int aclshmemi_init_default::update_device_state(void* host_ptr, size_t size)
     device_state_->p2p_host_heap_base = backup_host_p2p;
     device_state_->rdma_host_heap_base = backup_host_rdma;
     device_state_->sdma_host_heap_base = backup_host_sdma;
+
     ACLSHMEM_CHECK_RET(aclrtMemcpy(global_state_d->get_ptr(), size, device_state_, size, ACL_MEMCPY_HOST_TO_DEVICE));
     return ACLSHMEM_SUCCESS;
 }

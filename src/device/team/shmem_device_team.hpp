@@ -18,12 +18,12 @@ extern "C" {
 
 ACLSHMEM_DEVICE int aclshmem_my_pe(void)
 {
-    return aclshmemi_get_state()->team_pools[ACLSHMEM_TEAM_WORLD]->mype;
+    return aclshmemi_get_state()->mype;
 }
 
 ACLSHMEM_DEVICE int aclshmem_n_pes(void)
 {
-    return aclshmemi_get_state()->team_pools[ACLSHMEM_TEAM_WORLD]->size;
+    return aclshmemi_get_state()->npes;
 }
 
 ACLSHMEM_DEVICE int aclshmem_team_my_pe(aclshmem_team_t team)
@@ -77,16 +77,6 @@ ACLSHMEM_DEVICE int aclshmem_team_pe_mapping(aclshmem_team_t team, int pe)
     }
 
     return team_ptr->pe_mapping[pe];
-}
-
-ACLSHMEM_DEVICE int aclshmemx_my_pe(int instance_id)
-{
-    return aclshmemx_get_state(instance_id)->mype;
-}
-
-ACLSHMEM_DEVICE int aclshmemx_n_pes(int instance_id)
-{
-    return aclshmemx_get_state(instance_id)->npes;
 }
 
 #ifdef __cplusplus

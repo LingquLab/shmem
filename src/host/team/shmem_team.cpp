@@ -515,20 +515,20 @@ void aclshmem_team_destroy(aclshmem_team_t team)
 
 int32_t aclshmem_my_pe(void)
 {
-    if (g_instance_ctx->id == 0) {
+    if (g_instance_ctx.id == 0) {
         return g_state.mype;
     } else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx->instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
         return inst->state.mype;
     }
 }
 
 int32_t aclshmem_n_pes(void)
 {
-    if (g_instance_ctx->id == 0) {
+    if (g_instance_ctx.id == 0) {
         return g_state.npes;
     } else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx->instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
         return inst->state.npes;
     }
     

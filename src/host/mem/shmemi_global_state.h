@@ -32,7 +32,7 @@ struct drv_mem_prop {
 class global_state_reigister {
 public:
     global_state_reigister();
-    global_state_reigister(int device_id, int instance_id);
+    global_state_reigister(int device_id);
     global_state_reigister(int device_id, uint64_t meta_ptr);
 
     ~global_state_reigister();

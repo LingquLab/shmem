@@ -15,24 +15,9 @@
 #include "ub2gm/mte/shmemi_device_mte.h"
 #include "shmemi_device_common.h"
 
-ACLSHMEM_DEVICE int aclshmem_find_instance(__gm__ void *ptr)
+ACLSHMEM_DEVICE bool is_host_mem_heap(__gm__ void *ptr)
 {
-    __gm__ uint64_t *heap_base_list = reinterpret_cast<__gm__ uint64_t *>((__gm__ void *)(SVM_END_ADDR - GLOBAL_META_SIZE));
-    uint64_t address_in = (uint64_t)ptr;
-    for (int i = 0; i < 16; i++) {
-        uint64_t address_start = *(heap_base_list + 2 * i);
-        uint64_t address_end = *(heap_base_list + 2 * i + 1);
-
-        if (address_in >= address_start && address_in < address_end) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-ACLSHMEM_DEVICE bool is_host_mem_heap(int inst_id, __gm__ void *ptr)
-{
-    __gm__ aclshmem_device_host_state_t *device_state = aclshmemx_get_state(inst_id);
+    __gm__ aclshmem_device_host_state_t *device_state = aclshmemi_get_state();
     if (device_state->host_heap_base == nullptr) {
         return false;
     }
@@ -44,12 +29,9 @@ ACLSHMEM_DEVICE bool is_host_mem_heap(int inst_id, __gm__ void *ptr)
 
 ACLSHMEM_DEVICE __gm__ void *aclshmem_ptr(__gm__ void *ptr, int pe)
 {
-    // Get Instance id
-    int inst_id = aclshmem_find_instance(ptr);
-
     // Get Global State
-    __gm__ aclshmem_device_host_state_t *device_state = aclshmemx_get_state(inst_id);
-    if (is_host_mem_heap(inst_id, ptr)) {
+    __gm__ aclshmem_device_host_state_t *device_state = aclshmemi_get_state();
+    if (is_host_mem_heap(ptr)) {
         uint64_t host_heap_offset = reinterpret_cast<uint64_t>(ptr) - reinterpret_cast<uint64_t>(device_state->host_heap_base);
         uint64_t remote_host_ptr = reinterpret_cast<uint64_t>(device_state->p2p_host_heap_base[pe]) + host_heap_offset;
         return reinterpret_cast<__gm__ void *>(remote_host_ptr);

@@ -331,7 +331,7 @@ void memory_manager_destroy()
 
 void *aclshmem_malloc(size_t size)
 {
-    if (g_instance_ctx->id == 0) {
+    if (g_instance_ctx.id == 0) {
         if (aclshmemi_memory_manager == nullptr) {
             SHM_LOG_ERROR("Memory Heap Not Initialized.");
             return nullptr;
@@ -350,7 +350,7 @@ void *aclshmem_malloc(size_t size)
         return ptr;
     }
     else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx->instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
 
         if (inst->memory_manager == nullptr) {
             SHM_LOG_ERROR("ACLSHMEM Instance " << inst->get_instance_id() << " memory heap not initialized.");
@@ -426,7 +426,7 @@ void *aclshmem_align(size_t alignment, size_t size)
 
 void aclshmem_free(void *ptr)
 {
-    if (g_instance_ctx->id == 0) {
+    if (g_instance_ctx.id == 0) {
         if (aclshmemi_memory_manager == nullptr) {
             SHM_LOG_ERROR("Memory Heap Not Initialized.");
             return;
@@ -443,7 +443,7 @@ void aclshmem_free(void *ptr)
         SHM_LOG_DEBUG("aclshmem_free " << ret);
     }
     else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx->instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
 
         if (inst->memory_manager == nullptr) {
             SHM_LOG_ERROR("ACLSHMEM Instance " << inst->get_instance_id() << " memory heap not initialized.");

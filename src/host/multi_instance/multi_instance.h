@@ -34,6 +34,11 @@ public:
         instance_id = inst_id;
     }
 
+    aclshmem_instance(aclshmem_instance_ctx *aclshmem_ctx) : aclshmem_instance() {
+        instance_id = aclshmem_ctx->id;
+        device_meta_offset = aclshmem_ctx->offset;
+    }
+
     aclshmem_instance(int inst_id, int pe_id, int pe_size) : aclshmem_instance(inst_id) {
         rank_id = pe_id;
         rank_size = pe_size;
@@ -101,7 +106,8 @@ public:
 
 private:
     // instance unique id
-    int instance_id;
+    uint64_t instance_id;
+    uint64_t device_meta_offset;
 
     // basic params
     uint32_t rank_id;

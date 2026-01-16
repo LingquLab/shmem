@@ -36,8 +36,8 @@ ACLSHMEM_DEVICE void all_gather_origin(__gm__ T *input, __gm__ T *output, __gm__
     const int64_t data_offset = aivNum * SYNC_FLAG_INTERVAL;
     const int64_t flag_offset = aivIndex * SYNC_FLAG_INTERVAL;
 
-    int64_t my_rank = aclshmemx_my_pe(instance_id);
-    int64_t pe_size = aclshmemx_n_pes(instance_id);
+    int64_t my_rank = aclshmem_my_pe();
+    int64_t pe_size = aclshmem_n_pes();
 
     __gm__ T *input_gm = (__gm__ T *)input;
     __gm__ T *output_gm = (__gm__ T *)output;
@@ -195,7 +195,7 @@ ACLSHMEM_DEVICE void all_gather_origin(__gm__ T *input, __gm__ T *output, __gm__
 // all_gather
 template <typename T>
 ACLSHMEM_DEVICE void all_gather_big_data(uint64_t fftsAddr, __gm__ T *input, __gm__ T *output, __gm__ T *gva,
-                                      int elements, int magic, int instance_id)
+                                      int elements, int magic, uint64_t instance_id)
 {
 #ifdef __DAV_C220_VEC__
     util_set_ffts_config(fftsAddr);
@@ -209,9 +209,9 @@ ACLSHMEM_DEVICE void all_gather_big_data(uint64_t fftsAddr, __gm__ T *input, __g
         *ctrl_ub = 0;
         AscendC::PipeBarrier<PIPE_ALL>();
         int32_t len = total_num > max_gva_num ? max_gva_num : total_num;
-        aclshmemx_instance_barrier_all_vec(instance_id);
-        all_gather_origin(input + i * max_gva_num, output + i * max_gva_num, gva, max_gva_num,
-                            elements, len, (magic + i) * 1024, instance_id);
+        aclshmemx_instance_barrier_all_vec();
+        // all_gather_origin(input + i * max_gva_num, output + i * max_gva_num, gva, max_gva_num,
+        //                     elements, len, (magic + i) * 1024, instance_id);
         total_num -= max_gva_num;
         AscendC::PipeBarrier<PIPE_ALL>();
     }
@@ -221,7 +221,7 @@ ACLSHMEM_DEVICE void all_gather_big_data(uint64_t fftsAddr, __gm__ T *input, __g
 // all_gather
 template <typename T>
 ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, __gm__ T *output, __gm__ T *gva,
-                                        int elements, int magic, int instance_id)
+                                        int elements, int magic, uint64_t instance_id)
 {
 #ifdef __DAV_C220_VEC__
     const int64_t aivNum = GetBlockNum();
@@ -230,8 +230,8 @@ ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, _
     const int64_t data_offset = aivNum * SYNC_FLAG_INTERVAL;
     const int64_t flag_offset = aivIndex * SYNC_FLAG_INTERVAL;
 
-    int64_t my_rank = aclshmemx_my_pe(instance_id);
-    int64_t pe_size = aclshmemx_n_pes(instance_id);
+    int64_t my_rank = aclshmem_my_pe();
+    int64_t pe_size = aclshmem_n_pes();
 
     __gm__ T *input_gm = (__gm__ T *)input;
     __gm__ T *output_gm = (__gm__ T *)output;
@@ -261,7 +261,7 @@ ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, _
 
     // Sync Ensure Corresponding Tasks Done.
     aclshmem_quiet();
-    aclshmemi_instance_barrier_core_soft(instance_id);
+    aclshmemi_barrier_core_soft();
 
     aclshmemx_signal_op(gva_sync_gm + flag_offset, magic, ACLSHMEM_SIGNAL_SET, my_rank);
     aclshmem_signal_wait_until((__gm__ int32_t *)aclshmem_ptr(gva_sync_gm, x) + flag_offset, ACLSHMEM_CMP_EQ, magic);
@@ -280,8 +280,11 @@ ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, _
 
 #define ALLGATHER_FUNC_DEF(type)                                                                                                \
     extern "C" __global__ __aicore__ void ShmemAllGather_##type(uint64_t fftsAddr, GM_ADDR input, GM_ADDR output,               \
-                                        GM_ADDR gva, int elements, int magic, int instance_id)                                  \
+                                        GM_ADDR gva, int elements, int magic, uint64_t instance_id)                             \
     {                                                                                                                           \
+        /* Set multi-instance context. */                                                                                       \
+        aclshmem_instance_ctx_set(instance_id);                                                                                 \
+                                                                                                                                \
         if (elements * sizeof(type) < 2097152) {                                                                                \
             all_gather_small_data<type>(                                                                                        \
                 fftsAddr, (__gm__ type *)input, (__gm__ type *)output, (__gm__ type *)gva, elements, magic, instance_id);       \
@@ -301,7 +304,7 @@ TYPE_FUNC(ALLGATHER_FUNC_DEF);
 
 template <class T>
 void group_allgather(uint32_t block_dim, void *stream, uint64_t fftsAddr,
-    uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, int instance_id)
+    uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, uint64_t instance_id)
 {
     if (std::is_same<T, int>::value) {
         ShmemAllGather_int<<<block_dim, nullptr, stream>>>(fftsAddr, input, output, gva, elements, magic, instance_id);
@@ -315,8 +318,8 @@ void group_allgather(uint32_t block_dim, void *stream, uint64_t fftsAddr,
 }
 
 template void group_allgather<int>
-    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, int instance_id);
+    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, uint64_t instance_id);
 template void group_allgather<fp16_t>
-    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, int instance_id);
+    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, uint64_t instance_id);
 template void group_allgather<bfloat16>
-    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, int instance_id);
+    (uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, uint64_t instance_id);

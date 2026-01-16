@@ -31,12 +31,17 @@ constexpr uint64_t SMEM_SHM_DEVICE_INFO_SIZE = SMEM_SHM_DEVICE_USER_CONTEXT_PRE_
                                         + SMEM_SHM_DEVICE_META_SIZE; // 元数据+用户context,总大小32M, 对齐2M
 constexpr uint64_t SMEM_SHM_DEVICE_META_ADDR = SVM_END_ADDR - SMEM_SHM_DEVICE_INFO_SIZE;
 
-ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state() {
-    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - GLOBAL_STATE_SIZE));
+ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
+{
+    uint64_t ctx_offset = *((__gm__ uint64_t *)(SVM_END_ADDR - GLOBAL_META_SIZE + GLOBAL_CTX_DATA_OFFSET));
+
+    return ctx_offset;
 }
 
-ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemx_get_state(int instance_id) {
-    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - (instance_id + 1) * GLOBAL_STATE_SIZE));
+ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state()
+{
+    uint64_t g_ctx_offset = aclshmem_instance_ctx_get();
+    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - (g_ctx_offset + 1) * GLOBAL_STATE_SIZE));
 }
 #endif
 

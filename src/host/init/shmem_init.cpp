@@ -49,8 +49,11 @@ uint64_t g_instance_offset = 1;
 std::map<uint64_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = {};
 std::vector<uint64_t> aclshmem_ctx_offset(32, 0);
 
-aclshmem_instance_ctx *default_ctx = nullptr;
-aclshmem_instance_ctx *g_instance_ctx = default_ctx;
+// default for instance_id 0
+aclshmem_instance_ctx default_ctx;
+
+// g_instance_ctx for global use
+aclshmem_instance_ctx g_instance_ctx;
 
 // shmem global need
 global_state_reigister *g_meta_state = nullptr;
@@ -246,13 +249,17 @@ int aclshmem_instance_ctx_create(uint64_t instance_id)
 {
     // Create aclshmem_instance_ctx
     aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{NULL, instance_id, g_instance_offset++};
-    aclshmem_ctx->instance_ptr = new aclshmem_instance(instance_id);
+    aclshmem_ctx->instance_ptr = new aclshmem_instance(aclshmem_ctx);
 
     // add aclshmem_instance_ctx into ctx_domain
     aclshmem_ctx_domain[instance_id] = aclshmem_ctx;
 
+    // update aclshmem_ctx_offset
+    aclshmem_ctx_offset[aclshmem_ctx->offset * 2] = aclshmem_ctx->id;
+    aclshmem_ctx_offset[aclshmem_ctx->offset * 2 + 1] = aclshmem_ctx->offset;
+
     // set aclshmem_instance_ctx as g_instance_ctx;
-    g_instance_ctx = aclshmem_ctx;
+    g_instance_ctx = *(aclshmem_ctx);
 
     return ACLSHMEM_SUCCESS;
 }
@@ -270,13 +277,13 @@ int aclshmem_instance_ctx_destory(uint64_t instance_id)
 
 aclshmem_instance_ctx* aclshmem_instance_ctx_get()
 {
-    return g_instance_ctx;
+    return &g_instance_ctx;
 }
 
 int aclshmem_instance_ctx_set(uint64_t instance_id)
 {
     if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
-        g_instance_ctx = aclshmem_ctx_domain[instance_id];
+        g_instance_ctx = *(aclshmem_ctx_domain[instance_id]);
         return ACLSHMEM_SUCCESS;
     }
     printf("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
@@ -306,8 +313,8 @@ int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
 
     int max_offset = end_port - start_port;
 
-    uint64_t instance_id = g_instance_ctx->id;
-    uint64_t offset = g_instance_ctx->offset;
+    uint64_t instance_id = g_instance_ctx.id;
+    uint64_t offset = g_instance_ctx.offset;
 
     if (offset > max_offset) {
         SHM_LOG_ERROR("instance_id " << instance_id << " exceeds max_offset " << max_offset << " in default mode");
@@ -366,7 +373,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
         aclshmem_instance_ctx_create(attributes->instance_id);
 
         // aclshmem_instance port selection
-        aclshmem_instance *inst = (aclshmem_instance *)(g_instance_ctx->instance_ptr);
+        aclshmem_instance *inst = (aclshmem_instance *)(g_instance_ctx.instance_ptr);
         ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
 
         // aclshmem_instance set attr
@@ -375,6 +382,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
         // aclshmem_instance modules init
         ACLSHMEM_CHECK_RET(aclshmem_instance_bootstrap_init(bootstrap_flags, attributes, &inst->boot_handle));
         ACLSHMEM_CHECK_RET(aclshmem_instance_state_init_attr(attributes, &inst->state));
+
         ACLSHMEM_CHECK_RET(inst->instance_init());
         ACLSHMEM_CHECK_RET(inst->memory_manager_init());
         ACLSHMEM_CHECK_RET(inst->team_init());
@@ -383,7 +391,14 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
         ACLSHMEM_CHECK_RET(inst->update_device_state());
         ACLSHMEM_CHECK_RET(inst->barrier_all());
 
-        printf("Instance %lu aclshmemx_init_attr success ! \n", attributes->instance_id);
+        // Set global aclshmem_ctx_offset to device
+        ACLSHMEM_CHECK_RET(aclrtMemcpy(
+            (void *)(SVM_END_ADDR - GLOBAL_META_SIZE), 
+            aclshmem_ctx_offset.size() * sizeof(uint64_t),
+            aclshmem_ctx_offset.data(),
+            aclshmem_ctx_offset.size() * sizeof(uint64_t),
+            ACL_MEMCPY_HOST_TO_DEVICE));
+
         return ACLSHMEM_SUCCESS;
     }
 
@@ -417,16 +432,6 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     g_state.is_aclshmem_initialized = true;
     ACLSHMEM_CHECK_RET(update_device_state());
     ACLSHMEM_CHECK_RET(aclshmemi_control_barrier_all());
-
-    // shmem instance global control
-    g_instance_heap_base[0] = (uint64_t)g_state.heap_base;
-    g_instance_heap_base[1] = (uint64_t)g_state.heap_base + (uint64_t)g_state.heap_size;
-    ACLSHMEM_CHECK_RET(aclrtMemcpy(
-            (void *)(SVM_END_ADDR - GLOBAL_META_SIZE), 
-            g_instance_heap_base.size() * sizeof(uint64_t),
-            g_instance_heap_base.data(),
-            g_instance_heap_base.size() * sizeof(uint64_t),
-            ACL_MEMCPY_HOST_TO_DEVICE));
 
     SHM_LOG_INFO("The ACLSHMEM pe: " << aclshmem_my_pe() << " init success.");
     return ACLSHMEM_SUCCESS;

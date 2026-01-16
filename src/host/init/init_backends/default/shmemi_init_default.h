@@ -30,6 +30,7 @@ public:
     ~aclshmemi_init_default();
 
     int init_device_state() override;
+    int init_device_state(uint64_t fixed_ptr);
     int finalize_device_state() override;
     int update_device_state(void* host_ptr, size_t size) override;
 

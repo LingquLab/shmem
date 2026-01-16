@@ -44,18 +44,6 @@ ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_core_sync_counter()
     return (__gm__ aclshmemi_sync_bit *)aclshmemi_get_state()->core_sync_counter;
 }
 
-
-ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmem_instance_get_core_sync_pool(int instance_id)
-{
-    return (__gm__ aclshmemi_sync_bit *)aclshmemx_get_state(instance_id)->core_sync_pool;
-}
-
-
-ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmem_instance_get_core_sync_counter(int instance_id)
-{
-    return (__gm__ aclshmemi_sync_bit *)aclshmemx_get_state(instance_id)->core_sync_counter;
-}
-
 ACLSHMEM_DEVICE void aclshmemi_barrier_core_soft()
 {
     if ASCEND_IS_AIC {
@@ -76,34 +64,6 @@ ACLSHMEM_DEVICE void aclshmemi_barrier_core_soft()
         aclshmemi_signal_set((__gm__ int32_t *)(sync_pool + next * ACLSHMEM_LOG_MAX_AIV_PER_NPU + offset), count);
         aclshmemi_signal_wait_until_eq_for_barrier((__gm__ int32_t *)(sync_pool +
             block_idx * ACLSHMEM_LOG_MAX_AIV_PER_NPU + offset), count);
-
-        shift *= SHIFT_MULTIPLIER;
-        offset++;
-    }
-
-    aclshmemi_store((__gm__ int32_t *)(sync_counter), count);
-}
-
-ACLSHMEM_DEVICE void aclshmemi_instance_barrier_core_soft(int instance_id)
-{
-    if ASCEND_IS_AIC {
-        return;
-    }
-
-    int32_t block_idx = AscendC::GetBlockIdx();
-    int32_t block_dim = AscendC::GetBlockNum() * AscendC::GetTaskRation();
-    auto sync_pool = aclshmem_instance_get_core_sync_pool(instance_id);
-    auto sync_counter = aclshmem_instance_get_core_sync_counter(instance_id);
-    int32_t count = aclshmemi_load((__gm__ int32_t *)(sync_counter)) + 1;
-
-    int32_t shift = 1;
-    int32_t offset = 0;
-    while (shift < block_dim) {
-        int32_t next = (block_idx + shift) % block_dim;
-
-        aclshmemi_signal_set((__gm__ int32_t *)(sync_pool + next * ACLSHMEM_LOG_MAX_AIV_PER_NPU + offset), count);
-        aclshmemi_signal_wait_until_eq_for_barrier(
-            (__gm__ int32_t *)(sync_pool + block_idx * ACLSHMEM_LOG_MAX_AIV_PER_NPU + offset), count);
 
         shift *= SHIFT_MULTIPLIER;
         offset++;
@@ -137,15 +97,15 @@ ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_team_sync_counter(aclsh
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
-ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmem_instance_get_team_sync_pool(int instance_id)
+ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_pool()
 {
-    uint64_t addr = (uint64_t) aclshmemx_get_state(instance_id)->sync_pool;
+    uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_pool;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
-ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmem_instance_get_team_sync_counter(int instance_id)
+ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_counter()
 {
-    uint64_t addr = (uint64_t) aclshmemx_get_state(instance_id)->sync_counter;
+    uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_counter;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
@@ -360,19 +320,19 @@ ACLSHMEM_DEVICE void aclshmemi_barrier_npu_v3(aclshmem_team_t team_idx)
     aclshmemi_store((__gm__ int32_t *)sync_counter, count);
 }
 
-ACLSHMEM_DEVICE void aclshmemi_instance_barrier_npu_v3(int instance_id)
+ACLSHMEM_DEVICE void aclshmemi_instance_barrier_npu_v3()
 {
     int32_t vec_id = AscendC::GetBlockIdx();
     int32_t vec_size = AscendC::GetBlockNum() * AscendC::GetTaskRation();
 
     // Get Global State
-    __gm__ aclshmem_device_host_state_t *device_state = aclshmemx_get_state(instance_id);
+    __gm__ aclshmem_device_host_state_t *device_state = aclshmemi_get_state();
     int32_t my_pe = device_state->mype;
     int32_t start = 0;
     int32_t stride = 1;
     int32_t size = device_state->npes;
-    auto sync_pool = aclshmem_instance_get_team_sync_pool(instance_id);
-    auto sync_counter = aclshmem_instance_get_team_sync_counter(instance_id);
+    auto sync_pool = aclshmemi_get_sync_pool();
+    auto sync_counter = aclshmemi_get_sync_counter();
 
     int32_t k = ACLSHMEM_BARRIER_TG_DISSEM_KVAL;
     k = k < size ? k : size;
@@ -389,9 +349,9 @@ ACLSHMEM_DEVICE void aclshmemi_instance_barrier_npu_v3(int instance_id)
             int32_t remote_pe = start + i * stride;
             aclshmemi_signal_wait_until_eq_for_barrier((__gm__ int32_t *)aclshmem_ptr(sync_pool, remote_pe), count);
         }
-    }
 
-    aclshmemi_store((__gm__ int32_t *)sync_counter, count);
+        aclshmemi_store((__gm__ int32_t *)sync_counter, count);
+    }
 }
 
 template<bool IS_AIV_ONLY = true>
@@ -566,21 +526,43 @@ ACLSHMEM_DEVICE void aclshmemx_barrier_all_vec()
     aclshmemx_barrier_vec(ACLSHMEM_TEAM_WORLD);
 }
 
-ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec(int instance_id)
+ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec()
 {
     // Get Global State
-    __gm__ aclshmem_device_host_state_t *device_state = aclshmemx_get_state(instance_id);
+    __gm__ aclshmem_device_host_state_t *device_state = aclshmemi_get_state();
 
     // First vec sync
-    aclshmemi_instance_barrier_core_soft(instance_id);
+    aclshmemi_barrier_core_soft();
 
     // PE sync
     if ASCEND_IS_AIV {
-        aclshmemi_instance_barrier_npu_v3(instance_id);
+        aclshmemi_instance_barrier_npu_v3();
     }
 
     // Second vec sync
-    aclshmemi_instance_barrier_core_soft(instance_id);
+    aclshmemi_barrier_core_soft();
+}
+
+ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
+{
+    __gm__ uint64_t *meta_offset_list = reinterpret_cast<__gm__ uint64_t *>((__gm__ void *)(SVM_END_ADDR - GLOBAL_META_SIZE));
+    for (int i = 0; i < 16; i++) {
+        uint64_t id_ = *(meta_offset_list + 2 * i);
+        uint64_t offset_ = *(meta_offset_list + 2 * i + 1);
+
+        if (id_ == instance_id) {
+            __gm__ void *global_ctx = (__gm__ void *)(SVM_END_ADDR - GLOBAL_META_SIZE + GLOBAL_CTX_DATA_OFFSET);
+
+            // Set choosen instance_offset as global_offset
+            aclshmemi_store((__gm__ uint64_t *)global_ctx, offset_);
+            dcci_cacheline((__gm__ uint8_t *)global_ctx);
+        }
+    }
+
+    // AIV Core Sync 
+    aclshmemi_barrier_core_soft();
+
+    return;
 }
 
 #ifdef __cplusplus

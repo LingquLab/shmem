@@ -93,7 +93,7 @@ ACLSHMEM_DEVICE void aclshmemx_barrier_vec(aclshmem_team_t team);
 [[deprecated("aclshmemx_barrier_all_vec is deprecated, please use aclshmem_barrier_all instead.")]]
 ACLSHMEM_DEVICE void aclshmemx_barrier_all_vec(void);
 
-ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec(int instance_id);
+ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec();
 
 /**
  * @brief Similar to aclshmem_barrier. In constract with the aclshmem_barrier routine, aclshmem_sync only ensures

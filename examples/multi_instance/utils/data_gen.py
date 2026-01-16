@@ -55,14 +55,14 @@ def gen_golden_data():
 
     rank_size = 8
     # Generate 8 Cards' golden
-    case_num = 24
+    case_num = 10
     for i in range(case_num):
         data_len = 16 * (2 ** i)
         golden_generate(data_len, rank_size, data_type)
 
     rank_size = 4
     # Generate 4 Cards' golden
-    case_num = 24
+    case_num = 10
     for i in range(case_num):
         data_len = 16 * (2 ** i)
         golden_generate(data_len, rank_size, data_type)

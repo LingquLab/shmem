@@ -29,7 +29,7 @@ int aclshmem_instance::instance_init() {
     ACLSHMEM_CHECK_RET(init_manager->bind_bootstrap_handle(&boot_handle));
     ACLSHMEM_CHECK_RET(init_manager->bind_transport_state(&transport_state));
 
-    ACLSHMEM_CHECK_RET(init_manager->init_device_state());
+    ACLSHMEM_CHECK_RET(init_manager->init_device_state(SVM_END_ADDR - GLOBAL_META_SIZE - (device_meta_offset + 1) * GLOBAL_STATE_SIZE));
     ACLSHMEM_CHECK_RET(init_manager->reserve_heap());
     ACLSHMEM_CHECK_RET(init_manager->transport_init());
     ACLSHMEM_CHECK_RET(init_manager->setup_heap());

@@ -71,7 +71,7 @@ int32_t test_set_attr(int32_t my_pe, int32_t n_pes, uint64_t local_mem_size, con
 }
 
 template <class T>
-int group_all_gather(int instance_id)
+int group_all_gather(uint64_t instance_id)
 {
     // ACLStream init
     int status = 0;
@@ -103,7 +103,7 @@ int group_all_gather(int instance_id)
 
     for (int i = 0; i < test_cases.size(); i++) {
         if (aclshmem_my_pe() == 0) {
-            printf("Instance %d, Case: %d Started. \n", instance_id, test_cases[i]);
+            printf("Instance %lu, Case: %d Started. \n", instance_id, test_cases[i]);
         }
 
         uint32_t trans_size = test_cases[i];
@@ -167,19 +167,19 @@ int group_all_gather(int instance_id)
             }
         }
 
-        // Host Ptr Free
-        status = aclrtFreeHost(golden_host);
-        status = aclrtFreeHost(output_host);
-        status = aclrtFreeHost(input_host);
-        
         aclshmem_free(ptr);
         aclrtFree(output_ptr);
         aclrtFree(input_ptr);
 
+        // Host Ptr Free
+        status = aclrtFreeHost(golden_host);
+        status = aclrtFreeHost(output_host);
+        status = aclrtFreeHost(input_host);
+
         outFile << 1 << "," << trans_size << "," << " " << "\n";
 
         if (aclshmem_my_pe() == 0) {
-            printf("Instance %d, Case: %d Finised !! Result Correct !!. \n", instance_id, test_cases[i]);
+            printf("Instance %lu, Case: %d Finised !! Result Correct !!. \n", instance_id, test_cases[i]);
         }
     }
 
@@ -215,11 +215,11 @@ int main(int argc, char *argv[])
         status = test_set_attr(local_rank_id, inst0_devices.size(), local_mem_size, ipport, &inst0_attr);
         status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst0_attr);
 
-        // void *ptr = aclshmem_malloc(1024);
-        // aclshmem_free(ptr);
-        // printf("Instance %d malloc and free success ! \n", inst0_attr->instance_id);
+        void *ptr = aclshmem_malloc(1024);
+        aclshmem_free(ptr);
+        printf("Instance %d malloc and free success ! \n", inst0_attr.instance_id);
 
-        // status = group_all_gather<int>(inst0_id);
+        status = group_all_gather<int>(inst0_attr.instance_id);
     }
 
     sleep(3);
@@ -235,6 +235,12 @@ int main(int argc, char *argv[])
             std::distance(inst1_devices.begin(), std::find(inst1_devices.begin(), inst1_devices.end(), device_id));
         status = test_set_attr(local_rank_id, inst1_devices.size(), local_mem_size, ipport, &inst1_attr);
         status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst1_attr);
+
+        void *ptr = aclshmem_malloc(1024);
+        aclshmem_free(ptr);
+        printf("Instance %d malloc and free success ! \n", inst1_attr.instance_id);
+
+        status = group_all_gather<int>(inst1_attr.instance_id);
     }
 
     // do something on multi-stream
@@ -243,13 +249,11 @@ int main(int argc, char *argv[])
     // ### Instance 1 Finalize
     if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
         status = aclshmem_finalize(inst1_attr.instance_id);
-        printf("Instance %lu finalize success ! \n", inst1_attr.instance_id);
     }
 
     // ### Instance 0 Finalize
     if (std::find(inst0_devices.begin(), inst0_devices.end(), device_id) != inst0_devices.end()) {
         status = aclshmem_finalize(inst0_attr.instance_id);
-        printf("Instance %lu finalize success ! \n", inst0_attr.instance_id);
     }
 
     status = aclrtResetDevice(device_id);

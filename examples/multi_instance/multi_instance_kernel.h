@@ -13,6 +13,6 @@
 template <class T>
 void group_allgather(
         uint32_t block_dim, void *stream, uint64_t fftsAddr, 
-        uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, int instance_id);
+        uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic, uint64_t instance_id);
 
 #endif // MULTI_INSTANCE_KERNEL_H
