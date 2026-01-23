@@ -44,38 +44,14 @@ ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
 ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
 {
     // instance equals to offset
-    g_ctx_offset = 1;
+    g_ctx_offset = instance_id;
     return;
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state()
 {
-    aclshmem_instance_ctx_set(1);
     return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_STATE_SIZE - g_ctx_offset * GLOBAL_STATE_SIZE));
 }
-
-// [[block_local]] __inline__ __gm__ uint8_t *g_shmemContext;
-
-// template <uint64_t instance_id>
-// ACLSHMEM_DEVICE void set_shmem_context(__gm__ uint8_t* context)
-// {
-//     if constexpr (instance_id < 0) {
-//         return;
-//     }
-
-//     g_shmemContext = context;
-// }
-
-// template <uint64_t instance_id>
-// ACLSHMEM_DEVICE __gm__ uint8_t* get_shmem_context(void)
-// {
-//     if constexpr (instance_id < 0) {
-//         return nullptr;
-//     }
-
-//     return g_shmemContext;
-// }
-
 
 ACLSHMEM_DEVICE int aclshmemi_get_my_pe()
 {

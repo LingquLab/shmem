@@ -100,12 +100,14 @@ ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_team_sync_counter(aclsh
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_pool()
 {
     uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_pool;
+    addr += SYNC_COUNTER_SIZE;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_counter()
 {
     uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_counter;
+    addr += SYNC_COUNTER_SIZE;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 

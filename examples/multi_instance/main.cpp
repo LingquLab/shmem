@@ -111,7 +111,6 @@ int group_all_gather(uint64_t instance_id)
         uint32_t BLOCK_NUM = 8;
         //  Small data kernel needs 8 AIV core, Big data kernel needs 16 AIV.
         if (trans_size * sizeof(T) < DATA_SIZE_THRESHOLD) {
-            continue;
             BLOCK_NUM = BLOCK_NUM_SMALL_DATA;
         } else {
             BLOCK_NUM = BLOCK_NUM_LARGE_DATA;
@@ -223,34 +222,34 @@ int main(int argc, char *argv[])
         status = group_all_gather<int>(inst0_attr.instance_id);
     }
 
-    // sleep(3);
+    sleep(3);
     
-    // // ### Instance 1 Init
-    // aclshmemx_init_attr_t inst1_attr;
-    // inst1_attr.instance_id = 2;
-    // std::vector<int> inst1_devices = {1, 3, 5, 7};
-    // if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
-    //     ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
+    // ### Instance 1 Init
+    aclshmemx_init_attr_t inst1_attr;
+    inst1_attr.instance_id = 2;
+    std::vector<int> inst1_devices = {1, 3};
+    if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
+        ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
         
-    //     int local_rank_id = 
-    //         std::distance(inst1_devices.begin(), std::find(inst1_devices.begin(), inst1_devices.end(), device_id));
-    //     status = test_set_attr(local_rank_id, inst1_devices.size(), local_mem_size, ipport, &inst1_attr);
-    //     status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst1_attr);
+        int local_rank_id = 
+            std::distance(inst1_devices.begin(), std::find(inst1_devices.begin(), inst1_devices.end(), device_id));
+        status = test_set_attr(local_rank_id, inst1_devices.size(), local_mem_size, ipport, &inst1_attr);
+        status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &inst1_attr);
 
-    //     void *ptr = aclshmem_malloc(1024);
-    //     aclshmem_free(ptr);
-    //     printf("Instance %d malloc and free success ! \n", inst1_attr.instance_id);
+        void *ptr = aclshmem_malloc(1024);
+        aclshmem_free(ptr);
+        printf("Instance %d malloc and free success ! \n", inst1_attr.instance_id);
 
-    //     status = group_all_gather<int>(inst1_attr.instance_id);
-    // }
+        status = group_all_gather<int>(inst1_attr.instance_id);
+    }
 
-    // // do something on multi-stream
-    // sleep(3);
+    // do something on multi-stream
+    sleep(3);
 
-    // // ### Instance 1 Finalize
-    // if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
-    //     status = aclshmem_finalize(inst1_attr.instance_id);
-    // }
+    // ### Instance 1 Finalize
+    if (std::find(inst1_devices.begin(), inst1_devices.end(), device_id) != inst1_devices.end()) {
+        status = aclshmem_finalize(inst1_attr.instance_id);
+    }
 
     // ### Instance 0 Finalize
     if (std::find(inst0_devices.begin(), inst0_devices.end(), device_id) != inst0_devices.end()) {
