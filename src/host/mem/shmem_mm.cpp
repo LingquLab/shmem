@@ -350,7 +350,7 @@ void *aclshmem_malloc(size_t size)
         return ptr;
     }
     else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance;
 
         if (inst->memory_manager == nullptr) {
             SHM_LOG_ERROR("ACLSHMEM Instance " << inst->get_instance_id() << " memory heap not initialized.");
@@ -443,7 +443,7 @@ void aclshmem_free(void *ptr)
         SHM_LOG_DEBUG("aclshmem_free " << ret);
     }
     else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance;
 
         if (inst->memory_manager == nullptr) {
             SHM_LOG_ERROR("ACLSHMEM Instance " << inst->get_instance_id() << " memory heap not initialized.");

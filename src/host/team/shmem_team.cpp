@@ -518,7 +518,7 @@ int32_t aclshmem_my_pe(void)
     if (g_instance_ctx.id == 0) {
         return g_state.mype;
     } else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance;
         return inst->state.mype;
     }
 }
@@ -528,10 +528,9 @@ int32_t aclshmem_n_pes(void)
     if (g_instance_ctx.id == 0) {
         return g_state.npes;
     } else {
-        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance_ptr;
+        aclshmem_instance *inst = (aclshmem_instance *)g_instance_ctx.instance;
         return inst->state.npes;
     }
-    
 }
 
 int32_t aclshmem_team_my_pe(aclshmem_team_t team)

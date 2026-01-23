@@ -33,6 +33,7 @@ using namespace std;
 // kernels
 ACLSHMEM_GLOBAL void aclshmemi_putmem_nbi(GM_ADDR dst, GM_ADDR src, uint32_t elem_size, int32_t pe)
 {
+    g_sysWorkspaceReserved = 0;
     aclshmem_uint8_put_nbi(dst, src, elem_size, pe);
 }
 

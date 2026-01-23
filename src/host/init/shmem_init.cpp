@@ -45,18 +45,13 @@ std::map<int, aclshmem_instance*> g_instance_map = {};
 std::vector<uint64_t> g_instance_heap_base(32, 0);
 
 // shmem ctx multi-instance need
-uint64_t g_instance_offset = 1;
-std::map<uint64_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = {};
-std::vector<uint64_t> aclshmem_ctx_offset(32, 0);
+std::map<uint32_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = {};
 
 // default for instance_id 0
 aclshmem_instance_ctx default_ctx;
 
 // g_instance_ctx for global use
 aclshmem_instance_ctx g_instance_ctx;
-
-// shmem global need
-global_state_reigister *g_meta_state = nullptr;
 
 int32_t version_compatible()
 {
@@ -221,75 +216,6 @@ bool check_support_d2h()
 #endif
 }
 
-int32_t aclshmemi_device_meta_init()
-{
-    int32_t status = ACLSHMEM_SUCCESS;
-    int32_t device_id;
-    ACLSHMEM_CHECK_RET(aclrtGetDevice(&device_id));
-    if (g_meta_state == nullptr) {
-        g_meta_state = new global_state_reigister(device_id, SVM_END_ADDR - GLOBAL_META_SIZE);
-
-        // if new unsuccessfully
-        if (g_meta_state->get_init_status() != 0) {
-            return -1;
-        }
-    }
-    return status;
-}
-
-int32_t aclshmemi_device_meta_finalize()
-{
-    if (g_meta_state != nullptr) {
-        delete g_meta_state;
-    }
-    return ACLSHMEM_SUCCESS;
-}
-
-int aclshmem_instance_ctx_create(uint64_t instance_id)
-{
-    // Create aclshmem_instance_ctx
-    aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{NULL, instance_id, g_instance_offset++};
-    aclshmem_ctx->instance_ptr = new aclshmem_instance(aclshmem_ctx);
-
-    // add aclshmem_instance_ctx into ctx_domain
-    aclshmem_ctx_domain[instance_id] = aclshmem_ctx;
-
-    // update aclshmem_ctx_offset
-    aclshmem_ctx_offset[aclshmem_ctx->offset * 2] = aclshmem_ctx->id;
-    aclshmem_ctx_offset[aclshmem_ctx->offset * 2 + 1] = aclshmem_ctx->offset;
-
-    // set aclshmem_instance_ctx as g_instance_ctx;
-    g_instance_ctx = *(aclshmem_ctx);
-
-    return ACLSHMEM_SUCCESS;
-}
-
-int aclshmem_instance_ctx_destory(uint64_t instance_id)
-{
-    // set default_ctx as g_instance_ctx;
-    g_instance_ctx = default_ctx;
-
-    // erase aclshmem_instance_ctx from ctx_domain
-    aclshmem_ctx_domain.erase(instance_id);
-
-    return ACLSHMEM_SUCCESS;
-}
-
-aclshmem_instance_ctx* aclshmem_instance_ctx_get()
-{
-    return &g_instance_ctx;
-}
-
-int aclshmem_instance_ctx_set(uint64_t instance_id)
-{
-    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
-        g_instance_ctx = *(aclshmem_ctx_domain[instance_id]);
-        return ACLSHMEM_SUCCESS;
-    }
-    printf("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
-    return ACLSHMEM_INNER_ERROR;
-}
-
 int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
 {
     const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
@@ -311,16 +237,15 @@ int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
         return ACLSHMEM_INVALID_VALUE;
     }
 
-    int max_offset = end_port - start_port;
+    int max_instance_num = end_port - start_port;
 
     uint64_t instance_id = g_instance_ctx.id;
-    uint64_t offset = g_instance_ctx.offset;
 
-    if (offset > max_offset) {
-        SHM_LOG_ERROR("instance_id " << instance_id << " exceeds max_offset " << max_offset << " in default mode");
+    if (instance_id > max_instance_num) {
+        SHM_LOG_ERROR("instance_id " << instance_id << " exceeds max_instance_num " << max_instance_num << " in default mode");
         return ACLSHMEM_INVALID_VALUE;
     }
-    uint16_t port = start_port + offset;
+    uint16_t port = start_port + instance_id;
 
     size_t ipport_len = 0;
     if (attributes->ip_port != nullptr) {
@@ -354,6 +279,54 @@ int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
     return ACLSHMEM_SUCCESS;
 }
 
+int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
+{
+    // aclshmem_instance port selection
+    ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+
+    // create aclshmem_instance with attr
+    aclshmem_instance *inst = new aclshmem_instance(attributes);
+    
+    // Create aclshmem_instance_ctx
+    aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, inst};
+
+    // add aclshmem_instance_ctx into ctx_domain
+    aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
+
+    // set aclshmem_instance_ctx as g_instance_ctx;
+    g_instance_ctx = *(aclshmem_ctx);
+
+    printf("[WARN] USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", attributes->instance_id);
+
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemi_instance_ctx_destory(uint64_t instance_id)
+{
+    // set default_ctx as g_instance_ctx;
+    g_instance_ctx = default_ctx;
+
+    // erase aclshmem_instance_ctx from ctx_domain
+    aclshmem_ctx_domain.erase(instance_id);
+
+    return ACLSHMEM_SUCCESS;
+}
+
+aclshmem_instance_ctx* aclshmem_instance_ctx_get()
+{
+    return &g_instance_ctx;
+}
+
+int aclshmem_instance_ctx_set(uint64_t instance_id)
+{
+    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
+        g_instance_ctx = *(aclshmem_ctx_domain[instance_id]);
+        return ACLSHMEM_SUCCESS;
+    }
+    printf("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
+    return ACLSHMEM_INNER_ERROR;
+}
+
 int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes)
 {
     int32_t ret;
@@ -364,20 +337,11 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
     ACLSHMEM_CHECK_RET(aclshmemi_options_init());
 
-    // global meta init
-    ACLSHMEM_CHECK_RET(aclshmemi_device_meta_init());
-
     // multi-instance init
     if (attributes->instance_id != 0) {
         // create ctx
-        aclshmem_instance_ctx_create(attributes->instance_id);
-
-        // aclshmem_instance port selection
-        aclshmem_instance *inst = (aclshmem_instance *)(g_instance_ctx.instance_ptr);
-        ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
-
-        // aclshmem_instance set attr
-        ACLSHMEM_CHECK_RET(inst->set_attr(attributes));
+        ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_create(attributes));
+        aclshmem_instance *inst = (aclshmem_instance *)(g_instance_ctx.instance);
 
         // aclshmem_instance modules init
         ACLSHMEM_CHECK_RET(aclshmem_instance_bootstrap_init(bootstrap_flags, attributes, &inst->boot_handle));
@@ -390,14 +354,6 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
         inst->state.is_aclshmem_initialized = true;
         ACLSHMEM_CHECK_RET(inst->update_device_state());
         ACLSHMEM_CHECK_RET(inst->barrier_all());
-
-        // Set global aclshmem_ctx_offset to device
-        ACLSHMEM_CHECK_RET(aclrtMemcpy(
-            (void *)(SVM_END_ADDR - GLOBAL_META_SIZE), 
-            aclshmem_ctx_offset.size() * sizeof(uint64_t),
-            aclshmem_ctx_offset.data(),
-            aclshmem_ctx_offset.size() * sizeof(uint64_t),
-            ACL_MEMCPY_HOST_TO_DEVICE));
 
         return ACLSHMEM_SUCCESS;
     }
@@ -444,7 +400,7 @@ int32_t aclshmem_finalize(uint64_t instance_id)
 
     if (instance_id != 0) {
         if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
-            aclshmem_instance *inst = (aclshmem_instance *)(aclshmem_ctx_domain[instance_id]->instance_ptr);
+            aclshmem_instance *inst = (aclshmem_instance *)(aclshmem_ctx_domain[instance_id]->instance);
 
             uint32_t local_rank = inst->get_rank_id();
             SHM_LOG_INFO("The instance : " << instance_id << ", PE: " << local_rank << " begins to finalize.");
@@ -461,7 +417,7 @@ int32_t aclshmem_finalize(uint64_t instance_id)
             delete inst;
             SHM_LOG_INFO("The instance : " << instance_id << ", PE: " << local_rank << " finalize success.");
 
-            aclshmem_instance_ctx_destory(instance_id);
+            aclshmemi_instance_ctx_destory(instance_id);
             return ACLSHMEM_SUCCESS;
         }
         else {
@@ -502,92 +458,6 @@ int32_t aclshmem_finalize(uint64_t instance_id)
 #endif
     SHM_LOG_INFO("The pe: " << aclshmem_my_pe() << " finalize success.");
     g_state.is_aclshmem_initialized = false;
-    return ACLSHMEM_SUCCESS;
-}
-
-int32_t aclshmem_instance_init_attr(int *instance_id, aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes)
-{
-    int32_t ret;
-    // config init
-    SHM_ASSERT_RETURN(attributes != nullptr, ACLSHMEM_INVALID_PARAM);
-    ACLSHMEM_CHECK_RET(aclshmemx_set_log_level(aclshmem_log::ERROR_LEVEL));
-    ACLSHMEM_CHECK_RET(check_attr(attributes), "An error occurred while checking the initialization attributes. Please check the initialization parameters.");
-    ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
-    ACLSHMEM_CHECK_RET(aclshmemi_options_init());
-
-    // global meta init
-    ACLSHMEM_CHECK_RET(aclshmemi_device_meta_init());
-
-    // instance_config_init
-    *instance_id = g_instance_counter;
-    aclshmem_instance *inst = new aclshmem_instance(g_instance_counter, attributes->my_pe, attributes->n_pes);
-    g_instance_map[g_instance_counter++] = inst;
-
-    // multi-instance port selection
-    ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
-
-    // multi-instance set_attr
-    attributes->instance_id = *instance_id;
-    ACLSHMEM_CHECK_RET(inst->set_attr(attributes));
-
-    // shmem instance init
-    ACLSHMEM_CHECK_RET(aclshmem_instance_bootstrap_init(bootstrap_flags, attributes, &inst->boot_handle));
-    ACLSHMEM_CHECK_RET(aclshmem_instance_state_init_attr(attributes, &inst->state));
-    ACLSHMEM_CHECK_RET(inst->instance_init());
-    ACLSHMEM_CHECK_RET(inst->memory_manager_init());
-    ACLSHMEM_CHECK_RET(inst->team_init());
-    ACLSHMEM_CHECK_RET(inst->sync_init());
-    inst->state.is_aclshmem_initialized = true;
-    ACLSHMEM_CHECK_RET(inst->update_device_state());
-    ACLSHMEM_CHECK_RET(inst->barrier_all());
-
-    // shmem submodules init
-#ifdef HAS_ACLRT_MEM_FABRIC_HANDLE
-    if (check_support_d2h()) {
-        ACLSHMEM_CHECK_RET(init_manager->reserve_heap(HOST_SIDE));
-    }
-#endif
-
-    // shmem instance global control
-    g_instance_heap_base[2 * inst->get_instance_id()] = (uint64_t)inst->state.heap_base;
-    g_instance_heap_base[2 * inst->get_instance_id() + 1] = (uint64_t)inst->state.heap_base + (uint64_t)inst->state.heap_size;
-    ACLSHMEM_CHECK_RET(aclrtMemcpy(
-            (void *)(SVM_END_ADDR - GLOBAL_META_SIZE), 
-            g_instance_heap_base.size() * sizeof(uint64_t),
-            g_instance_heap_base.data(),
-            g_instance_heap_base.size() * sizeof(uint64_t),
-            ACL_MEMCPY_HOST_TO_DEVICE));
-
-    SHM_LOG_INFO("SHMEM init Instance " << instance_id << " success.");
-    return ACLSHMEM_SUCCESS;
-}
-
-int32_t aclshmem_instance_finalize(int instance_id)
-{
-    aclshmem_instance *inst = g_instance_map[instance_id];
-    uint32_t local_rank = inst->get_rank_id();
-    SHM_LOG_INFO("The instance : " << instance_id << ", PE: " << local_rank << " begins to finalize.");
-
-    if (inst->state.is_aclshmem_initialized == true) {
-        // shmem submodules finalize
-        ACLSHMEM_CHECK_RET(inst->sync_finalize());
-        ACLSHMEM_CHECK_RET(inst->team_finalize());
-        ACLSHMEM_CHECK_RET(inst->memory_manager_finalize());
-
-        // shmem instance finalize
-        ACLSHMEM_CHECK_RET(inst->instance_finalize());
-        aclshmem_instance_bootstrap_finalize(&inst->boot_handle);
-    }
-
-    g_instance_map.erase(instance_id);
-    delete inst;
-
-    // shmem meta finalize
-    if (!g_state.is_aclshmem_initialized && g_instance_map.empty()) {
-        ACLSHMEM_CHECK_RET(aclshmemi_device_meta_finalize());
-    }
-
-    SHM_LOG_INFO("The instance : " << instance_id << ", PE: " << local_rank << " finalize success.");
     return ACLSHMEM_SUCCESS;
 }
 

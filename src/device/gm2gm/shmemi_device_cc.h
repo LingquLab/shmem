@@ -349,9 +349,9 @@ ACLSHMEM_DEVICE void aclshmemi_instance_barrier_npu_v3()
             int32_t remote_pe = start + i * stride;
             aclshmemi_signal_wait_until_eq_for_barrier((__gm__ int32_t *)aclshmem_ptr(sync_pool, remote_pe), count);
         }
-
-        aclshmemi_store((__gm__ int32_t *)sync_counter, count);
     }
+
+    aclshmemi_store((__gm__ int32_t *)sync_counter, count);
 }
 
 template<bool IS_AIV_ONLY = true>
@@ -528,11 +528,8 @@ ACLSHMEM_DEVICE void aclshmemx_barrier_all_vec()
 
 ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec()
 {
-    // Get Global State
-    __gm__ aclshmem_device_host_state_t *device_state = aclshmemi_get_state();
-
     // First vec sync
-    aclshmemi_barrier_core_soft();
+    aclshmemi_barrier_core<true>();
 
     // PE sync
     if ASCEND_IS_AIV {
@@ -540,29 +537,7 @@ ACLSHMEM_DEVICE void aclshmemx_instance_barrier_all_vec()
     }
 
     // Second vec sync
-    aclshmemi_barrier_core_soft();
-}
-
-ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
-{
-    __gm__ uint64_t *meta_offset_list = reinterpret_cast<__gm__ uint64_t *>((__gm__ void *)(SVM_END_ADDR - GLOBAL_META_SIZE));
-    for (int i = 0; i < 16; i++) {
-        uint64_t id_ = *(meta_offset_list + 2 * i);
-        uint64_t offset_ = *(meta_offset_list + 2 * i + 1);
-
-        if (id_ == instance_id) {
-            __gm__ void *global_ctx = (__gm__ void *)(SVM_END_ADDR - GLOBAL_META_SIZE + GLOBAL_CTX_DATA_OFFSET);
-
-            // Set choosen instance_offset as global_offset
-            aclshmemi_store((__gm__ uint64_t *)global_ctx, offset_);
-            dcci_cacheline((__gm__ uint8_t *)global_ctx);
-        }
-    }
-
-    // AIV Core Sync 
-    aclshmemi_barrier_core_soft();
-
-    return;
+    aclshmemi_barrier_core<true>();
 }
 
 #ifdef __cplusplus

@@ -210,8 +210,9 @@ ACLSHMEM_DEVICE void all_gather_big_data(uint64_t fftsAddr, __gm__ T *input, __g
         AscendC::PipeBarrier<PIPE_ALL>();
         int32_t len = total_num > max_gva_num ? max_gva_num : total_num;
         aclshmemx_instance_barrier_all_vec();
-        // all_gather_origin(input + i * max_gva_num, output + i * max_gva_num, gva, max_gva_num,
-        //                     elements, len, (magic + i) * 1024, instance_id);
+        all_gather_origin(input + i * max_gva_num, output + i * max_gva_num, gva, max_gva_num,
+                            elements, len, (magic + i) * 1024, instance_id);
+
         total_num -= max_gva_num;
         AscendC::PipeBarrier<PIPE_ALL>();
     }

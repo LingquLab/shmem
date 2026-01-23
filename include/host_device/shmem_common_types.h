@@ -225,11 +225,6 @@ constexpr uint64_t SVM_START_ADDR = 0x100000000000ULL;
 /// \brief End address of the Shared Virtual Memory (SVM), calculated as: start address + 0x80000000000 - 1GB
 constexpr uint64_t SVM_END_ADDR = 0x100000000000ULL + 0x80000000000ULL - (1UL << 30UL); // svm end
 
-/// \var GLOBAL_META_SIZE
-/// \brief Fixed memory size of the global meta data structure (4MB), used to store system instances' va space
-constexpr uint64_t GLOBAL_META_SIZE = 2UL * 1024UL * 1024UL; // meta_state fixed length
-
-constexpr uint64_t GLOBAL_CTX_DATA_OFFSET = 1UL * 1024UL * 1024UL; // meta_state fixed length
 /// \var GLOBAL_STATE_SIZE
 /// \brief Fixed memory size of the global state structure (4MB), used to store system global configuration information
 constexpr uint64_t GLOBAL_STATE_SIZE = 2UL * 1024UL * 1024UL; // global_state fixed length
@@ -366,9 +361,8 @@ typedef struct {
 } aclshmem_host_state_t;
 
 typedef struct {
-    void *instance_ptr;     // ptr of aclshmem_instance(Only can access by Host)
     uint64_t id;            // instance's id
-    uint64_t offset;        // instance's state hardcore offset on device side
+    void *instance;     // ptr of aclshmem_instance(Only can access by Host)
 } aclshmem_instance_ctx;
 
 /**@} */ // end of group_structs

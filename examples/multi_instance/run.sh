@@ -102,6 +102,7 @@ export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:${PROJECT_ROOT}/install/memfabr
 pids=()
 for (( idx =0; idx < ${GNPU_NUM}; idx = idx + 1 )); do
     msprof --application="${PROJECT_ROOT}/build/bin/multi_instance $RANK_SIZE $idx $IPPORT" --output=${PROJECT_ROOT}/examples/multi_instance/output/ &
+    # ${PROJECT_ROOT}/build/bin/multi_instance $RANK_SIZE $idx $IPPORT &
     pid=$!
     pids+=("$pid")
     echo "$pid background process recorded"
@@ -117,8 +118,8 @@ for pid in ${pids[@]}; do
     fi
 done
 
-# Profiling data statistic
-python3 ./utils/data_statistic.py
+# # Profiling data statistic
+# python3 ./utils/data_statistic.py
 
 cd ${CURRENT_DIR}
 exit $ret

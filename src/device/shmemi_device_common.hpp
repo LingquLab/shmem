@@ -31,19 +31,51 @@ constexpr uint64_t SMEM_SHM_DEVICE_INFO_SIZE = SMEM_SHM_DEVICE_USER_CONTEXT_PRE_
                                         + SMEM_SHM_DEVICE_META_SIZE; // 元数据+用户context,总大小32M, 对齐2M
 constexpr uint64_t SMEM_SHM_DEVICE_META_ADDR = SVM_END_ADDR - SMEM_SHM_DEVICE_INFO_SIZE;
 
+#endif
+
+// Kernel-Level Global Variables 
+[[block_local]] __inline__ uint64_t g_ctx_offset;
+
 ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
 {
-    uint64_t ctx_offset = *((__gm__ uint64_t *)(SVM_END_ADDR - GLOBAL_META_SIZE + GLOBAL_CTX_DATA_OFFSET));
+    return g_ctx_offset;
+}
 
-    return ctx_offset;
+ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
+{
+    // instance equals to offset
+    g_ctx_offset = 1;
+    return;
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state()
 {
-    uint64_t g_ctx_offset = aclshmem_instance_ctx_get();
-    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - (g_ctx_offset + 1) * GLOBAL_STATE_SIZE));
+    aclshmem_instance_ctx_set(1);
+    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_STATE_SIZE - g_ctx_offset * GLOBAL_STATE_SIZE));
 }
-#endif
+
+// [[block_local]] __inline__ __gm__ uint8_t *g_shmemContext;
+
+// template <uint64_t instance_id>
+// ACLSHMEM_DEVICE void set_shmem_context(__gm__ uint8_t* context)
+// {
+//     if constexpr (instance_id < 0) {
+//         return;
+//     }
+
+//     g_shmemContext = context;
+// }
+
+// template <uint64_t instance_id>
+// ACLSHMEM_DEVICE __gm__ uint8_t* get_shmem_context(void)
+// {
+//     if constexpr (instance_id < 0) {
+//         return nullptr;
+//     }
+
+//     return g_shmemContext;
+// }
+
 
 ACLSHMEM_DEVICE int aclshmemi_get_my_pe()
 {

@@ -1,35 +1,32 @@
 #include "multi_instance.h"
 
-int aclshmem_instance::set_attr(aclshmemx_init_attr_t *attributes) {
-    attribute.my_pe = attributes->my_pe;
-    attribute.n_pes = attributes->n_pes;
-    attribute.instance_id = attributes->instance_id;
+aclshmem_instance::aclshmem_instance(aclshmemx_init_attr_t *attributes) : aclshmem_instance(attributes->instance_id) {
+    attribute_.my_pe = attributes->my_pe;
+    attribute_.n_pes = attributes->n_pes;
+    attribute_.instance_id = attributes->instance_id;
 
-    attribute.local_mem_size = attributes->local_mem_size;
-    attribute.option_attr = attributes->option_attr;
-    attribute.comm_args = attributes->comm_args;
+    attribute_.local_mem_size = attributes->local_mem_size;
+    attribute_.option_attr = attributes->option_attr;
+    attribute_.comm_args = attributes->comm_args;
 
-    int ip_len = std::min(strlen(attributes->ip_port), sizeof(attribute.ip_port) - 1);
-    std::copy_n(attributes->ip_port, ip_len, attribute.ip_port);
-    attribute.ip_port[ip_len] = '\0';
+    int ip_len = std::min(strlen(attributes->ip_port), sizeof(attribute_.ip_port) - 1);
+    std::copy_n(attributes->ip_port, ip_len, attribute_.ip_port);
+    attribute_.ip_port[ip_len] = '\0';
 
-    if (attribute.ip_port[0] == '\0') {
-        SHM_LOG_ERROR("Instance " << instance_id << " , my_rank:" << rank_id << " ip_port is nullptr!");
-        return ACLSHMEM_INVALID_VALUE;
+    if (attribute_.ip_port[0] == '\0') {
+        SHM_LOG_ERROR("Instance " << attribute_.instance_id << " , my_rank:" << rank_id << " ip_port is nullptr!");
     }
 
     rank_id = attributes->my_pe;
     rank_size = attributes->n_pes;
-
-    return ACLSHMEM_SUCCESS;
 }
 
 int aclshmem_instance::instance_init() {
-    init_manager = new aclshmemi_init_default(&attribute, &state);
+    init_manager = new aclshmemi_init_default(&attribute_, &state);
     ACLSHMEM_CHECK_RET(init_manager->bind_bootstrap_handle(&boot_handle));
     ACLSHMEM_CHECK_RET(init_manager->bind_transport_state(&transport_state));
 
-    ACLSHMEM_CHECK_RET(init_manager->init_device_state(SVM_END_ADDR - GLOBAL_META_SIZE - (device_meta_offset + 1) * GLOBAL_STATE_SIZE));
+    ACLSHMEM_CHECK_RET(init_manager->init_device_state(SVM_END_ADDR - (instance_id + 1) * GLOBAL_STATE_SIZE));
     ACLSHMEM_CHECK_RET(init_manager->reserve_heap());
     ACLSHMEM_CHECK_RET(init_manager->transport_init());
     ACLSHMEM_CHECK_RET(init_manager->setup_heap());
