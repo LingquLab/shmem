@@ -226,8 +226,12 @@ constexpr uint64_t SVM_START_ADDR = 0x100000000000ULL;
 constexpr uint64_t SVM_END_ADDR = 0x100000000000ULL + 0x80000000000ULL - (1UL << 30UL); // svm end
 
 /// \var GLOBAL_STATE_SIZE
-/// \brief Fixed memory size of the global state structure (4MB), used to store system global configuration information
+/// \brief Fixed memory size of the global state structure (2MB), used to store system global configuration information
 constexpr uint64_t GLOBAL_STATE_SIZE = 2UL * 1024UL * 1024UL; // global_state fixed length
+
+/// \var GLOBAL_META_SIZE
+/// \brief Fixed memory size of the global state structure (2MB), used to store system global configuration information
+constexpr uint64_t GLOBAL_META_SIZE = 2UL * 1024UL * 1024UL; // aclshmem meta data fixed length
 /**@} */
 // synchronization
 /**

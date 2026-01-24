@@ -35,6 +35,7 @@ constexpr uint64_t SMEM_SHM_DEVICE_META_ADDR = SVM_END_ADDR - SMEM_SHM_DEVICE_IN
 
 // Kernel-Level Global Variables 
 [[block_local]] __inline__ uint64_t g_ctx_offset;
+[[block_local]] __inline__ uint64_t g_aclshmem_mode;
 
 ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
 {
@@ -50,7 +51,12 @@ ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
 
 ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state()
 {
-    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_STATE_SIZE - g_ctx_offset * GLOBAL_STATE_SIZE));
+    g_aclshmem_mode = *((__gm__ uint64_t *)(SVM_END_ADDR - GLOBAL_META_SIZE));
+    if (g_aclshmem_mode == 0) {
+        return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - GLOBAL_STATE_SIZE));
+    } else {
+        return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>((__gm__ void*)(SVM_END_ADDR - GLOBAL_META_SIZE - GLOBAL_STATE_SIZE - g_ctx_offset * GLOBAL_STATE_SIZE));
+    }
 }
 
 ACLSHMEM_DEVICE int aclshmemi_get_my_pe()

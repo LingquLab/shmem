@@ -75,6 +75,8 @@ int32_t test_set_attr(int32_t my_pe, int32_t n_pes, uint64_t local_mem_size, con
     aclshmemx_uniqueid_t *uid_args = (aclshmemx_uniqueid_t *)(attributes->comm_args);
     uid_args->my_pe = my_pe;
     uid_args->n_pes = n_pes;
+
+    attributes->instance_id = 0;
     return ACLSHMEM_SUCCESS;
 }
 template <class T>
@@ -157,6 +159,21 @@ int test_aclshmem_all_gather(int rank_id, int n_ranks)
         std::string goldenFile = "../../examples/allgather/golden/allgather_" +
             std::to_string(trans_size) + "_" + std::to_string(n_ranks) + "/golden.bin";
         ReadFile(goldenFile, golden_host, n_ranks * trans_size * sizeof(T));
+
+        // if (rank_id == 0) {
+        //     std::cout << "block_local addr: ";
+        //     for (int zz = 0; zz < 16; zz++) {
+        //         std::cout << static_cast<int>(output_host[zz * 64]) << " " << static_cast<int>(output_host[32 * 64 + zz * 64]) << " ";
+        //     }
+        //     std::cout << std::endl;
+
+        //     std::cout << "sync_counter addr: ";
+        //     for (int zz = 0; zz < 16; zz++) {
+        //         std::cout << static_cast<int>(output_host[64 * 64 + zz * 64]) << " " << static_cast<int>(output_host[96 * 64 + zz * 64]) << " ";
+        //     }
+        //     std::cout << std::endl;
+        // }
+
         for (int zz = 0; zz < n_ranks * trans_size; zz++) {
             if (static_cast<float>(output_host[zz]) != static_cast<float>(golden_host[zz])) {
                 std::cout << static_cast<float>(output_host[zz]) << " != " << static_cast<float>(golden_host[zz])

@@ -39,11 +39,6 @@ aclshmem_host_state_t g_state_host = {nullptr, DEFAULT_TEVENT, DEFAULT_BLOCK_NUM
 
 aclshmemi_host_trans_state_t g_host_state;
 
-// shmem multi-instance need
-int g_instance_counter = 1;
-std::map<int, aclshmem_instance*> g_instance_map = {};
-std::vector<uint64_t> g_instance_heap_base(32, 0);
-
 // shmem ctx multi-instance need
 std::map<uint32_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = {};
 
@@ -52,6 +47,9 @@ aclshmem_instance_ctx default_ctx;
 
 // g_instance_ctx for global use
 aclshmem_instance_ctx g_instance_ctx;
+
+// shmem global need 
+global_state_reigister *g_meta_state = nullptr;
 
 int32_t version_compatible()
 {
@@ -216,6 +214,39 @@ bool check_support_d2h()
 #endif
 }
 
+int32_t aclshmemi_device_meta_init()
+{
+    int32_t status = ACLSHMEM_SUCCESS;
+    int32_t device_id;
+    ACLSHMEM_CHECK_RET(aclrtGetDevice(&device_id));
+    if (g_meta_state == nullptr) {
+        g_meta_state = new global_state_reigister(device_id, SVM_END_ADDR - GLOBAL_META_SIZE);
+
+        // if new unsuccessfully
+        if (g_meta_state->get_init_status() != 0) {
+            return -1;
+        }
+    }
+    return status;
+}
+
+int32_t aclshmemi_device_meta_set(uint64_t mode)
+{
+    // mode 0 -> default shmem; mode 1 -> multi-instance shmem
+    uint64_t aclshmem_mode = mode;
+    ACLSHMEM_CHECK_RET(aclrtMemcpy((void *)(SVM_END_ADDR - GLOBAL_META_SIZE), sizeof(uint64_t), &aclshmem_mode, sizeof(uint64_t), ACL_MEMCPY_HOST_TO_DEVICE));
+
+    return ACLSHMEM_SUCCESS;
+}
+
+int32_t aclshmemi_device_meta_finalize()
+{
+    if (g_meta_state != nullptr) {
+        delete g_meta_state;
+    }
+    return ACLSHMEM_SUCCESS;
+}
+
 int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
 {
     const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
@@ -282,21 +313,32 @@ int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
 int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
 {
     // aclshmem_instance port selection
-    ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+    if (attributes->instance_id != 0) {
+        ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
 
-    // create aclshmem_instance with attr
-    aclshmem_instance *inst = new aclshmem_instance(attributes);
-    
-    // Create aclshmem_instance_ctx
-    aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, inst};
+        // create aclshmem_instance with attr
+        aclshmem_instance *inst = new aclshmem_instance(attributes);
 
-    // add aclshmem_instance_ctx into ctx_domain
-    aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
+        // Create aclshmem_instance_ctx
+        aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, inst};
 
-    // set aclshmem_instance_ctx as g_instance_ctx;
-    g_instance_ctx = *(aclshmem_ctx);
+        // add aclshmem_instance_ctx into ctx_domain
+        aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
 
-    printf("[WARN] USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", attributes->instance_id);
+        // set aclshmem_instance_ctx as g_instance_ctx;
+        g_instance_ctx = *(aclshmem_ctx);
+
+        printf("[WARN] USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", attributes->instance_id);
+    } else {
+        // Create aclshmem_instance_ctx
+        aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, nullptr};
+
+        // add aclshmem_instance_ctx into ctx_domain
+        aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
+
+        // set aclshmem_instance_ctx as g_instance_ctx;
+        g_instance_ctx = *(aclshmem_ctx);
+    }
 
     return ACLSHMEM_SUCCESS;
 }
@@ -337,11 +379,16 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
     ACLSHMEM_CHECK_RET(aclshmemi_options_init());
 
+    ACLSHMEM_CHECK_RET(aclshmemi_device_meta_init());
+
     // multi-instance init
     if (attributes->instance_id != 0) {
-        // create ctx
+        // Multi-instance create ctx
         ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_create(attributes));
         aclshmem_instance *inst = (aclshmem_instance *)(g_instance_ctx.instance);
+
+        // Multi-instance set aclshmem mode
+        ACLSHMEM_CHECK_RET(aclshmemi_device_meta_set(1));
 
         // aclshmem_instance modules init
         ACLSHMEM_CHECK_RET(aclshmem_instance_bootstrap_init(bootstrap_flags, attributes, &inst->boot_handle));
@@ -358,7 +405,12 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
         return ACLSHMEM_SUCCESS;
     }
 
-    attributes->instance_id = 0;
+    // Default context set
+    ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_create(attributes));
+
+    // Default set aclshmem mode
+    ACLSHMEM_CHECK_RET(aclshmemi_device_meta_set(0));
+
 #if defined(BACKEND_HYBM)
     SHM_LOG_INFO("The current backend is HYBM.");
     ACLSHMEM_CHECK_RET(bootstrap_flags != ACLSHMEMX_INIT_WITH_DEFAULT, "The current backend is MF, and the value of bootstrap_flags only supports SHMEMX_INIT_WITH_DEFAULT.", ACLSHMEM_INVALID_PARAM);
@@ -456,6 +508,9 @@ int32_t aclshmem_finalize(uint64_t instance_id)
 #else
     aclshmemi_bootstrap_finalize();
 #endif
+
+    ACLSHMEM_CHECK_RET(aclshmemi_device_meta_finalize());
+
     SHM_LOG_INFO("The pe: " << aclshmem_my_pe() << " finalize success.");
     g_state.is_aclshmem_initialized = false;
     return ACLSHMEM_SUCCESS;

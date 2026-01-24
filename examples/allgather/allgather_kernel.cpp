@@ -215,6 +215,39 @@ ACLSHMEM_DEVICE void all_gather_big_data(uint64_t fftsAddr, __gm__ T *input, __g
         total_num -= max_gva_num;
         AscendC::PipeBarrier<PIPE_ALL>();
     }
+
+    // /* Addr Check */
+    // uint64_t local_addr = (uint64_t)(&g_ctx_offset);
+    // int32_t local_addr_upper = static_cast<uint32_t>(local_addr >> 32);
+    // int32_t local_addr_lower = static_cast<uint32_t>(local_addr & 0xFFFFFFFF);
+
+    // aclshmemi_store((__gm__ int32_t *)(output) + AscendC::GetBlockIdx() * 64, local_addr_upper);
+    // AscendC::PipeBarrier<PIPE_ALL>();
+    // aclshmemi_store((__gm__ int32_t *)(output) + 32 * 64 + AscendC::GetBlockIdx() * 64, local_addr_lower);
+    // AscendC::PipeBarrier<PIPE_ALL>();
+
+    // uint64_t counter_addr = (uint64_t) aclshmemi_get_state()->sync_counter;
+    // int32_t counter_addr_upper = static_cast<uint32_t>(counter_addr >> 32);
+    // int32_t counter_addr_lower = static_cast<uint32_t>(counter_addr & 0xFFFFFFFF);
+
+    // aclshmemi_store((__gm__ int32_t *)(output) + 64 * 64 + AscendC::GetBlockIdx() * 64, counter_addr_upper);
+    // AscendC::PipeBarrier<PIPE_ALL>();
+    // aclshmemi_store((__gm__ int32_t *)(output) + 96 * 64 + AscendC::GetBlockIdx() * 64, counter_addr_lower);
+    // AscendC::PipeBarrier<PIPE_ALL>();
+
+    // /* Value Check */
+    // g_ctx_offset = 0;
+    // __gm__ int32_t * counter_addr = (__gm__ int32_t *)(aclshmemi_get_state()->sync_counter);
+    // AscendC::PipeBarrier<PIPE_ALL>();
+
+    // g_ctx_offset = 2;
+    // AscendC::PipeBarrier<PIPE_ALL>();
+
+    // // int count = aclshmemi_load((__gm__ int32_t *)(counter_addr));
+    // // AscendC::PipeBarrier<PIPE_ALL>();
+
+    // aclshmemi_store((__gm__ int32_t *)(output + AscendC::GetBlockIdx() * 64), (int32_t)g_aclshmem_mode);
+    // AscendC::PipeBarrier<PIPE_ALL>();
 #endif
 }
 

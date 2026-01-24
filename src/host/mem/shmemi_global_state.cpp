@@ -68,7 +68,7 @@ global_state_reigister::global_state_reigister(int device_id): device_id_{device
 {
     ACLSHMEM_CHECK(load_hal_library());
 
-    ACLSHMEM_CHECK(halMemAddressReserveFunc(&device_ptr_, GLOBAL_STATE_SIZE, 0, (void *)(SVM_END_ADDR - GLOBAL_STATE_SIZE), 1));
+    ACLSHMEM_CHECK(halMemAddressReserveFunc(&device_ptr_, GLOBAL_STATE_SIZE, 0, (void *)(SVM_END_ADDR - GLOBAL_META_SIZE - GLOBAL_STATE_SIZE), 1));
 
     int32_t logicDeviceId = -1;
     rtLibLoader& loader = rtLibLoader::getInstance();

@@ -93,21 +93,20 @@ ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_team_sync_pool(aclshmem
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_team_sync_counter(aclshmem_team_t team_idx)
 {
     uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_counter;
-    addr += team_idx * SYNC_COUNTER_SIZE;
+    addr += SYNC_COUNTER_SIZE + team_idx * SYNC_COUNTER_SIZE;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_pool()
 {
     uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_pool;
-    addr += SYNC_COUNTER_SIZE;
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_sync_counter()
 {
     uint64_t addr = (uint64_t) aclshmemi_get_state()->sync_counter;
-    addr += SYNC_COUNTER_SIZE;
+    addr += (2 * SYNC_COUNTER_SIZE);
     return (__gm__ aclshmemi_sync_bit *) addr;
 }
 
