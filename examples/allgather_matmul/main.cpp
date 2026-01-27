@@ -256,7 +256,6 @@ int32_t test_set_attr(int32_t my_pe, int32_t n_pes, uint64_t local_mem_size, con
     uid_args->my_pe = my_pe;
     uid_args->n_pes = n_pes;
 
-    attributes->instance_id = 0;
     return ACLSHMEM_SUCCESS;
 }
 int main(int argc, char **argv)
