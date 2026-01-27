@@ -73,28 +73,29 @@ function(aclshmem_add_collective_example NAME)
 endfunction()
 
 foreach(EXAMPLE
-    multi_instance
-    kv_shuffle
-    allgather
-    allgather_matmul
-    allgather_matmul_with_gather_result
-    allgather_matmul_padding
-    dispatch_gmm_combine
-    matmul_allreduce
-    matmul_reduce_scatter
-    matmul_reduce_scatter_padding
-    dynamic_tiling
-    rma_d2h_demo
+    interface_perf
+    # multi_instance
+    # kv_shuffle
+    # allgather
+    # allgather_matmul
+    # allgather_matmul_with_gather_result
+    # allgather_matmul_padding
+    # dispatch_gmm_combine
+    # matmul_allreduce
+    # matmul_reduce_scatter
+    # matmul_reduce_scatter_padding
+    # dynamic_tiling
+    # rma_d2h_demo
 )
     add_subdirectory(${EXAMPLE})
 endforeach()
 
 if(ACLSHMEM_RDMA_SUPPORT)
     foreach(EXAMPLE
-        rdma_perftest
-        rdma_demo
-        rdma_handlewait_test/unuse_handlewait
-        rdma_handlewait_test/use_handlewait
+        # rdma_perftest
+        # rdma_demo
+        # rdma_handlewait_test/unuse_handlewait
+        # rdma_handlewait_test/use_handlewait
     )
         add_subdirectory(${EXAMPLE})
 endforeach()
