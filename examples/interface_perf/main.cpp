@@ -1,6 +1,12 @@
 #include <iostream>
+#include <string>
+#include <string.h>
+#include <errno.h>
+#include <algorithm>
 
 #include "acl/acl.h"
+
+#include <kernel_operator.h>
 
 #include "shmem.h"
 #include "utils.h"
@@ -56,7 +62,7 @@ extern "C" __global__ __aicore__ void interface_test_kernel(uint64_t fftsAddr, G
 
     // Test aclshmem_ptr
     __gm__ void *ptr;
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0; i < 10000; ++i) {
         ptr = aclshmem_ptr(src + i, (my_pe + 1) % n_pes);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
@@ -65,7 +71,7 @@ extern "C" __global__ __aicore__ void interface_test_kernel(uint64_t fftsAddr, G
 
     // Cal Time Cost, copy to GM
     float time_us = (int32_t)(t22 - t11) * (float)(0.02);
-    *((__gm__ float *)time_gm + AscendC::GetBlockIdx() * 16) = time_us;
+    *((__gm__ float *)time_gm + AscendC::GetBlockIdx() * 64) = time_us;
 #endif
 }
 
@@ -108,6 +114,7 @@ int32_t test_set_attr(int32_t my_pe, int32_t n_pes, uint64_t local_mem_size, con
 
 int interface_perf(int pe, int n_pes)
 {
+    int status = 0;
     // Acl && Shmem init
     int32_t device_id = pe % g_npus + f_npu;
     status = aclInit(nullptr);
@@ -130,7 +137,7 @@ int interface_perf(int pe, int n_pes)
     void *src = aclshmem_malloc(1024);
 
     void *time_ptr;
-    status = aclrtMalloc((void **)&time_ptr, sizeof(1024), ACL_MEM_MALLOC_HUGE_FIRST);
+    status = aclrtMalloc((void **)&time_ptr, 1024 * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
 
     // device kernel launch
     int PERF_TIMES = 20;
@@ -147,18 +154,18 @@ int interface_perf(int pe, int n_pes)
     status = aclrtMallocHost(reinterpret_cast<void **>(&dst_host), 1024);
 
     float *time_host;
-    status = aclrtMallocHost(reinterpret_cast<void **>(&time_host), 1024);
+    status = aclrtMallocHost(reinterpret_cast<void **>(&time_host), 1024 * sizeof(float));
 
-    status = aclrtMemcpy(time_host, 1024, time_ptr, 1024, ACL_MEMCPY_DEVICE_TO_HOST);
+    status = aclrtMemcpy(time_host, 1024 * sizeof(float), time_ptr, 1024 * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
 
     float average_time = 0.0f;
-    for (int i = 0; i < block_size; i++) {
+    for (int i = 0; i < BLOCK_NUM; i++) {
         average_time += *(time_host + i * 64);
     }
     average_time /= BLOCK_NUM;
 
     if (pe == 0) {
-        std::cout << "Interface time: " << std::setfill(' ') << std::setw(8) << average_time << std::endl;
+        std::cout << "Interface time: " << average_time << std::endl;
     }
     
     // De-Init
@@ -181,11 +188,13 @@ int interface_perf(int pe, int n_pes)
 int main(int argc, char *argv[])
 {
     int status = 0;
-    int n_ranks = atoi(argv[INDEX1]);
-    int rank_id = atoi(argv[INDEX2]);
-    ipport = argv[INDEX3];
-    g_npus = atoi(argv[INDEX4]);
-    f_npu = atoi(argv[INDEX5]);
+    int n_ranks = atoi(argv[1]);
+    int rank_id = atoi(argv[2]);
+    ipport = argv[3];
+    g_npus = atoi(argv[4]);
+    f_npu = atoi(argv[5]);
+
+    std::cout << "n_ranks: " << n_ranks << ", rank_id: " << rank_id << std::endl;
 
     status = interface_perf(rank_id, n_ranks);
 
