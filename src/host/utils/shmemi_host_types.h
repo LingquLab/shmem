@@ -121,5 +121,4 @@ typedef struct {
     int32_t num_choosen_transport;
 } aclshmemi_host_trans_state_t;
 
-extern aclshmemi_bootstrap_handle_t g_boot_handle;
 #endif // ACLSHMEMI_HOST_TYPES_H

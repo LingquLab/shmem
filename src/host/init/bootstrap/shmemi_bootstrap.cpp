@@ -19,8 +19,6 @@
 #define BOOTSTRAP_PLUGIN_INIT_FUNC "aclshmemi_bootstrap_plugin_init"
 #define BOOTSTRAP_PLUGIN_PREINIT_FUNC "aclshmemi_bootstrap_plugin_pre_init"
 
-aclshmemi_bootstrap_handle_t g_boot_handle;
-
 void *plugin_hdl = nullptr;
 const char *plugin_name = nullptr;
 
@@ -249,5 +247,13 @@ void aclshmemi_bootstrap_finalize() {
     }
     g_boot_handle.finalize(&g_boot_handle);
     g_boot_handle.is_bootstraped = false;
+<<<<<<< HEAD
     safe_dlclose(&plugin_hdl);
 }
+=======
+    // if (plugin_hdl != nullptr) {
+    //     dlclose(plugin_hdl);
+    //     plugin_hdl = nullptr;
+    // }
+}
+>>>>>>> a8820de... Multi Instance Feature Adapt 1.0

@@ -426,6 +426,11 @@ typedef struct {
     aclrtNotify notify_arr[ACLSHMEM_MAX_AIV_PER_NPU];
 } aclshmem_host_state_t;
 
+typedef struct {
+    uint64_t id;            // ACL SHMEM Instance's id
+    void *instance;         // Reserved
+} aclshmem_instance_ctx;
+
 /**@} */ // end of group_structs
 
 #ifdef __cplusplus

@@ -141,12 +141,13 @@ int32_t aclshmemi_team_init_core_sync_counter()
 int32_t aclshmemi_team_init(int32_t rank, int32_t size)
 {
     /* Initialize ACLSHMEM_TEAM_WORLD */
-    g_aclshmem_team_pool = (aclshmemx_team_t *)calloc(ACLSHMEM_MAX_TEAMS, sizeof(aclshmemx_team_t));
+    int team_size = g_instance_ctx->id == 0 ? ACLSHMEM_MAX_TEAMS : 1;
+    g_aclshmem_team_pool = (aclshmemx_team_t *)calloc(team_size, sizeof(aclshmemx_team_t));
     if (g_aclshmem_team_pool == nullptr) {
         SHM_LOG_ERROR("malloc host shmem team pool failed.");
         return ACLSHMEM_INNER_ERROR;
     }
-    for (int i = 0; i < ACLSHMEM_MAX_TEAMS; i++) {
+    for (int i = 0; i < team_size; i++) {
         g_aclshmem_team_pool[i] = aclshmemx_team_t{-1, -1, -1, -1, -1, {0, 0, 0,{'0'}}, {-1}};
     }
 
@@ -195,8 +196,8 @@ int32_t first_free_idx_fetch()
 int32_t aclshmemi_team_finalize()
 {
     /* Destroy all undestroyed teams */
-    int32_t aclshmem_max_teams = ACLSHMEM_MAX_TEAMS;
-    for (int32_t i = 0; i < aclshmem_max_teams; i++) {
+    int team_size = g_instance_ctx->id == 0 ? ACLSHMEM_MAX_TEAMS : 1;
+    for (int32_t i = 0; i < team_size; i++) {
         aclshmem_team_t team = i;
         if (is_valid_team(team)) {
             aclshmem_team_destroy(team);

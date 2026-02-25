@@ -13,8 +13,28 @@
 #include "shmemi_def.h"
 
 #include "shmemi_device_meta.h"
+
+// Kernel-Level Global Variables 
+[[block_local]] __inline__ uint64_t g_instance_id;
+
+ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
+{
+    return g_instance_id;
+}
+
+ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
+{
+    // Set aclshmem_instance Ctx
+    g_instance_id = instance_id;
+    return;
+}
+
 ACLSHMEM_DEVICE __gm__ aclshmem_device_host_state_t *aclshmemi_get_state() {
+#if defined(MULTI_INSTANCE)
+    return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>(aclshmemi_get_extra_context_addr(g_instance_id));
+#else
     return reinterpret_cast<__gm__ aclshmem_device_host_state_t *>(aclshmemi_get_extra_context_addr(0));
+#endif
 }
 
 ACLSHMEM_DEVICE int aclshmemi_get_my_pe()

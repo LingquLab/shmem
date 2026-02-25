@@ -72,8 +72,35 @@ constexpr int64_t DEFAULT_RDMA_UB_OFFSET = 190 * 1024;
 aclshmem_device_host_state_t g_state = ACLSHMEM_DEVICE_HOST_STATE_INITIALIZER;
 aclshmem_host_state_t g_state_host = {nullptr, DEFAULT_TEVENT, DEFAULT_BLOCK_NUM, 0};
 aclshmem_prof_pe_t g_host_profs;
+aclshmemi_bootstrap_handle_t g_boot_handle;
+std::shared_ptr<memory_manager> aclshmemi_memory_manager = nullptr;
+std::shared_ptr<memory_manager> aclshmemi_host_memory_manager = nullptr;
+
+// Context Need Resources
+static std::mutex g_aclshmem_ctx_mutex;
+
+struct aclshmem_context
+{
+    uint64_t instance_id = 0;
+
+    aclshmem_device_host_state_t state = ACLSHMEM_DEVICE_HOST_STATE_INITIALIZER;
+    aclshmem_host_state_t host_state = {nullptr, DEFAULT_TEVENT, DEFAULT_BLOCK_NUM};
+    aclshmemi_bootstrap_handle_t boot_handle;
+
+    std::shared_ptr<memory_manager> dev_mem_manager = nullptr;
+    std::shared_ptr<memory_manager> host_mem_manager = nullptr;
+
+    explicit aclshmem_context(uint64_t id) : instance_id(id) {}
+};
 
 aclshmemi_init_backend* init_manager = nullptr;
+
+// g_instance_ctx for global use
+aclshmem_instance_ctx *g_instance_ctx = new aclshmem_instance_ctx{0, nullptr};
+aclshmem_context *g_instance_context = new aclshmem_context(0);
+
+std::map<uint32_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = { {0, g_instance_ctx} };
+std::map<uint32_t, aclshmem_context*> aclshmem_resource_domain = { {0, g_instance_context} };
 
 int32_t version_compatible()
 {
@@ -209,32 +236,192 @@ int32_t aclshmemi_signal_init()
     return ACLSHMEM_SUCCESS;
 }
 
+int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
+{
+    const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
+    if (env_port_range == nullptr) {
+        SHM_LOG_ERROR("The environment variable MULTI_INSTANCE_PORT_RANGE is not set.");
+        return ACLSHMEM_INVALID_VALUE;
+    }
+    std::string env_port_range_str(env_port_range);
+    std::size_t pos = env_port_range_str.find(':');
+    if (pos == std::string::npos) {
+        SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE format should be start_port:end_port");
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    uint16_t start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, pos)));
+    uint16_t end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(pos + 1, env_port_range_str.size())));
+    if (end_port < start_port) {
+        SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE: start_port " << start_port << " exceeds end_port " << end_port);
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    int max_instance_num = end_port - start_port;
+
+    uint64_t instance_id = attributes->instance_id;
+
+    if (instance_id > max_instance_num) {
+        SHM_LOG_ERROR("instance_id " << instance_id << " exceeds max_instance_num " << max_instance_num << " in default mode");
+        return ACLSHMEM_INVALID_VALUE;
+    }
+    uint16_t port = start_port + instance_id;
+
+    size_t ipport_len = 0;
+    if (attributes->ip_port != nullptr) {
+        std::string ip_port_str(attributes->ip_port);
+        std::size_t pos = ip_port_str.find(':', ip_port_str.find(':') + 1);
+
+        if (pos == std::string::npos) {
+            SHM_LOG_ERROR("ip_port format should be ip:port");
+            return ACLSHMEM_INVALID_VALUE;
+        }
+        uint16_t input_port = static_cast<uint16_t>(std::stoi(ip_port_str.substr(pos + 1, ip_port_str.size())));
+        if (input_port != 0) {
+            SHM_LOG_ERROR("input_port must be 0 in default mode, but input_port is " << input_port);
+            return ACLSHMEM_INVALID_VALUE;
+        }
+
+        std::string instance_ipport = ip_port_str.substr(0, pos) + ":" + std::to_string(port);
+        ipport_len = std::min(instance_ipport.size(), static_cast<std::size_t>(ACLSHMEM_MAX_IP_PORT_LEN - 1));
+        std::copy_n(instance_ipport.c_str(), ipport_len, attributes->ip_port);
+
+        if (instance_ipport[0] == '\0') {
+            SHM_LOG_ERROR("my_rank:" << attributes->my_pe << " instance ipport is nullptr!");
+            return ACLSHMEM_INVALID_VALUE;
+        }
+    } else {
+        SHM_LOG_WARN("init with my_rank:" << attributes->my_pe << " ip_port is nullptr!");
+    }
+
+    attributes->ip_port[ipport_len] = '\0';
+
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
+{
+    uint64_t instance_id = attributes->instance_id;
+    if (instance_id == 0) {
+        // Do Nothing.
+        return ACLSHMEM_SUCCESS;
+    }
+
+    // aclshmem_instance port selection
+    ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+
+    // Create aclshmem_instance_ctx
+    aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, nullptr};
+    aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
+
+    aclshmem_context *aclshmem_resource_ctx = new aclshmem_context(attributes->instance_id);
+    aclshmem_resource_domain[attributes->instance_id] = aclshmem_resource_ctx;
+
+    printf("[WARN] USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", instance_id);
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemi_instance_ctx_destory(uint64_t instance_id)
+{
+    if (instance_id == 0) {
+        // Do Nothing.
+        return ACLSHMEM_SUCCESS;
+    }
+
+    // if destory an active context
+    if (instance_id == g_instance_ctx->id) {
+        // Set active context to Instance 0
+        aclshmem_instance_ctx_set(0);
+
+        // Release Resource
+        aclshmem_resource_domain.erase(instance_id);
+        aclshmem_ctx_domain.erase(instance_id);
+    } else {
+        // Direct Release Resource
+        aclshmem_resource_domain.erase(instance_id);
+        aclshmem_ctx_domain.erase(instance_id);
+    }
+
+    return ACLSHMEM_SUCCESS;
+}
+
+aclshmem_instance_ctx* aclshmem_instance_ctx_get()
+{
+    std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
+    return g_instance_ctx;
+}
+
+int aclshmem_instance_ctx_set(uint64_t instance_id)
+{
+    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
+        aclshmem_instance_ctx *new_ctx = aclshmem_ctx_domain[instance_id];
+        aclshmem_context *new_context = aclshmem_resource_domain[instance_id];
+        aclshmem_context *current_context = aclshmem_resource_domain[g_instance_ctx->id];
+
+        // Global_vars write back
+        current_context->state = g_state;
+        current_context->host_state = g_state_host;
+        current_context->boot_handle = g_boot_handle;
+        current_context->dev_mem_manager = aclshmemi_memory_manager;
+        current_context->host_mem_manager = aclshmemi_host_memory_manager;
+
+        // Set Global_vars by new_context
+        g_state = new_context->state;
+        g_state_host = new_context->host_state;
+        g_boot_handle = new_context->boot_handle;
+        aclshmemi_memory_manager = new_context->dev_mem_manager;
+        aclshmemi_host_memory_manager = new_context->host_mem_manager;
+
+        // Set New aclshmem context
+        g_instance_ctx = aclshmem_ctx_domain[instance_id];
+            
+        return ACLSHMEM_SUCCESS;
+    }
+    printf("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
+    return ACLSHMEM_INNER_ERROR;
+}
+
 int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes)
 {
+    std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
     int32_t ret;
+    uint64_t id = attributes->instance_id;
+
+    // Multi-instance create ctx
+    ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_create(attributes));
+    ACLSHMEM_CHECK_RET(aclshmem_instance_ctx_set(id));
+
     // config init
     SHM_ASSERT_RETURN(attributes != nullptr, ACLSHMEM_INVALID_PARAM);
     ACLSHMEM_CHECK_RET(aclshmemx_init_status() != ACLSHMEM_STATUS_NOT_INITIALIZED, "SHMEM has been initialized, do not call init interface repeatedly!", ACLSHMEM_INNER_ERROR);
     ACLSHMEM_CHECK_RET(aclshmemx_set_log_level(aclshmem_log::ERROR_LEVEL));
     ACLSHMEM_CHECK_RET(check_attr(attributes), "An error occurred while checking the initialization attributes. Please check the initialization parameters.");
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
-    // init bootstrap
-    ACLSHMEM_CHECK_RET(aclshmemi_bootstrap_init(bootstrap_flags, attributes));
 
     // init backend for memory manager
-    init_manager = new aclshmemi_init_backend(attributes, &g_state, &g_boot_handle);
+    if (init_manager == nullptr) {
+        init_manager = new aclshmemi_init_backend();
+    } else {
+        SHM_LOG_INFO("init_manager already exists, skipping creation. ");
+    }
+
+    // init bootstrap
+    ACLSHMEM_CHECK_RET(aclshmemi_bootstrap_init(bootstrap_flags, attributes));
     ACLSHMEM_CHECK_RET(aclshmemi_state_init_attr(attributes));
 
+    // aclshmem_entity init
+    ACLSHMEM_CHECK_RET(init_manager->bind_aclshmem_entity(attributes, &g_state, &g_boot_handle));
     ACLSHMEM_CHECK_RET(init_manager->init_device_state());
     ACLSHMEM_CHECK_RET(init_manager->reserve_heap());
     ACLSHMEM_CHECK_RET(init_manager->setup_heap());
 
-    // shmem submodules init
+    // aclshmem_entity submodules init
     ACLSHMEM_CHECK_RET(memory_manager_initialize(g_state.heap_base, g_state.heap_size));
 
 #ifdef HAS_ACLRT_MEM_FABRIC_HANDLE
     if (check_support_d2h()) {
         // only reserve dramp heap, skip setup_heap for host dram, setup heap when malloc on host
+        ACLSHMEM_CHECK_RET(init_manager->bind_aclshmem_entity(attributes, &g_state, &g_boot_handle, HOST_SIDE));
         ACLSHMEM_CHECK_RET(init_manager->reserve_heap(HOST_SIDE));
     }
 #endif
@@ -249,9 +436,13 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmem_finalize()
+int32_t aclshmem_finalize(uint64_t instance_id)
 {
-    SHM_LOG_INFO("The pe: " << aclshmem_my_pe() << " begins to finalize.");
+    std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
+    // When aclshmem_finalize, first set context; otherwise,we will finalize unknown instance
+    aclshmem_instance_ctx_set(instance_id);
+
+    SHM_LOG_INFO("The instance : " << instance_id <<  ", The pe: " << aclshmem_my_pe() << " begins to finalize.");
     // shmem submodules finalize
     ACLSHMEM_CHECK_RET(aclshmemi_signal_finalize());
     ACLSHMEM_CHECK_RET(aclshmemi_team_finalize());
@@ -274,14 +465,15 @@ int32_t aclshmem_finalize()
     delete init_manager;
     init_manager = nullptr;
     if (g_state_host.default_stream != nullptr) {
-      ACLSHMEM_CHECK_RET(aclrtSynchronizeStream(g_state_host.default_stream));
-      ACLSHMEM_CHECK_RET(aclrtDestroyStream(g_state_host.default_stream));
-      g_state_host.default_stream = nullptr;
+        ACLSHMEM_CHECK_RET(aclrtSynchronizeStream(g_state_host.default_stream));
+        ACLSHMEM_CHECK_RET(aclrtDestroyStream(g_state_host.default_stream));
+        g_state_host.default_stream = nullptr;
     }
     memory_manager_destroy();
     aclshmemi_bootstrap_finalize();
     SHM_LOG_INFO("The pe: " << aclshmem_my_pe() << " finalize success.");
     g_state.is_aclshmem_initialized = false;
+    aclshmemi_instance_ctx_destory(instance_id);
     return ACLSHMEM_SUCCESS;
 }
 
