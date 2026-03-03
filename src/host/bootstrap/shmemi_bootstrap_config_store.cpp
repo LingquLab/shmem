@@ -34,6 +34,7 @@
 constexpr int DEFAULT_ID = 0;
 
 static std::mutex g_store_mutex;
+// Count Used to guard Multi instance scenario
 static int g_store_ref = 0;
 
 struct ConfigStoreState {
@@ -100,7 +101,7 @@ int32_t config_store_bootstrap_set_tls_key(
 
 static int config_store_bootstrap_finalize(aclshmemi_bootstrap_handle_t *handle) {
     std::lock_guard<std::mutex> lock(g_store_mutex);
-    
+
     // Get Bootstrap state
     auto state = static_cast<ConfigStoreState*>(handle->bootstrap_state);
     if (!state) return ACLSHMEM_INNER_ERROR;

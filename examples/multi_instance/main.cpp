@@ -224,12 +224,12 @@ int main(int argc, char *argv[])
     std::vector<int> inst2_devices = {0, 3};
     status = aclshmem_instance_create_test(device_id, inst2_attr, inst2_devices);
 
-    // // ### Instance 3 Init And Finalize
-    // aclshmemx_init_attr_t inst3_attr;
-    // inst3_attr.instance_id = 3;
-    // std::vector<int> inst3_devices = {1, 3};
-    // status = aclshmem_instance_create_test(device_id, inst3_attr, inst3_devices);
-    // status = aclshmem_instance_destroy_test(device_id, inst3_attr, inst3_devices);
+    // ### Instance 3 Init And Finalize
+    aclshmemx_init_attr_t inst3_attr;
+    inst3_attr.instance_id = 3;
+    std::vector<int> inst3_devices = {1, 3};
+    status = aclshmem_instance_create_test(device_id, inst3_attr, inst3_devices);
+    status = aclshmem_instance_destroy_test(device_id, inst3_attr, inst3_devices);
     
     // ### Instance 4 Init
     aclshmemx_init_attr_t inst4_attr;

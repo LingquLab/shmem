@@ -31,7 +31,7 @@ typedef struct aclshmemi_bootstrap_init_ops {
 
 typedef struct aclshmemi_bootstrap_handle {
     void        *bootstrap_state;
-    aclshmemi_bootstrap_init_ops_t *pre_init_ops;
+    aclshmemi_bootstrap_init_ops_t *pre_init_ops = nullptr;
     const char  *tls_info = nullptr;
     const char  *tls_pk;
     const char  *tls_pk_pw;

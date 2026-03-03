@@ -76,6 +76,10 @@ aclshmemi_bootstrap_handle_t g_boot_handle;
 std::shared_ptr<memory_manager> aclshmemi_memory_manager = nullptr;
 std::shared_ptr<memory_manager> aclshmemi_host_memory_manager = nullptr;
 
+// Count Used to guard Multi instance scenario
+static int g_init_manager_count = 0;
+aclshmemi_init_backend* init_manager = nullptr;
+
 // Context Need Resources
 static std::mutex g_aclshmem_ctx_mutex;
 
@@ -93,14 +97,11 @@ struct aclshmem_context
     explicit aclshmem_context(uint64_t id) : instance_id(id) {}
 };
 
-aclshmemi_init_backend* init_manager = nullptr;
-
 // g_instance_ctx for global use
 aclshmem_instance_ctx *g_instance_ctx = new aclshmem_instance_ctx{0, nullptr};
-aclshmem_context *g_instance_context = new aclshmem_context(0);
 
 std::map<uint32_t, aclshmem_instance_ctx*> aclshmem_ctx_domain = { {0, g_instance_ctx} };
-std::map<uint32_t, aclshmem_context*> aclshmem_resource_domain = { {0, g_instance_context} };
+std::map<uint32_t, aclshmem_context*> aclshmem_resource_domain = { {0, new aclshmem_context(0)} };
 
 int32_t version_compatible()
 {
@@ -307,6 +308,12 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
         return ACLSHMEM_SUCCESS;
     }
 
+    // Check if Repeat
+    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
+        SHM_LOG_WARN("Instance " << instance_id << " already exists ! Please don't repeat create !");
+        return ACLSHMEM_SUCCESS;
+    }
+
     // aclshmem_instance port selection
     ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
 
@@ -321,7 +328,7 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
     return ACLSHMEM_SUCCESS;
 }
 
-int aclshmemi_instance_ctx_destory(uint64_t instance_id)
+int aclshmemi_instance_ctx_destroy(uint64_t instance_id)
 {
     if (instance_id == 0) {
         // Do Nothing.
@@ -332,15 +339,24 @@ int aclshmemi_instance_ctx_destory(uint64_t instance_id)
     if (instance_id == g_instance_ctx->id) {
         // Set active context to Instance 0
         aclshmem_instance_ctx_set(0);
-
-        // Release Resource
-        aclshmem_resource_domain.erase(instance_id);
-        aclshmem_ctx_domain.erase(instance_id);
-    } else {
-        // Direct Release Resource
-        aclshmem_resource_domain.erase(instance_id);
-        aclshmem_ctx_domain.erase(instance_id);
     }
+
+    // Release Resource
+    auto it_resource = aclshmem_resource_domain.find(instance_id);
+    if (it_resource == aclshmem_resource_domain.end()) {
+        SHM_LOG_ERROR("Instance " << instance_id << " not exists! Illegal Context Destroy!");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    delete it_resource->second;
+    aclshmem_resource_domain.erase(it_resource);
+
+    auto it_ctx = aclshmem_ctx_domain.find(instance_id);
+    if (it_ctx == aclshmem_ctx_domain.end()) {
+        SHM_LOG_ERROR("Instance " << instance_id << " not exists! Illegal Context Destroy!");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    delete it_ctx->second;
+    aclshmem_ctx_domain.erase(it_ctx);
 
     return ACLSHMEM_SUCCESS;
 }
@@ -399,6 +415,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
 
     // init backend for memory manager
+    g_init_manager_count++;
     if (init_manager == nullptr) {
         init_manager = new aclshmemi_init_backend();
     } else {
@@ -451,9 +468,13 @@ int32_t aclshmem_finalize(uint64_t instance_id)
         g_state.is_aclshmem_initialized = false;
         return ACLSHMEM_SUCCESS;
     }
+    // shmem submodules finalize
+    ACLSHMEM_CHECK_RET(aclshmemi_team_finalize());
+    memory_manager_destroy();
     // shmem basic finalize
     ACLSHMEM_CHECK_RET(init_manager->remove_heap());
     ACLSHMEM_CHECK_RET(init_manager->release_heap());
+    ACLSHMEM_CHECK_RET(init_manager->finalize_device_state());
     SHM_LOG_INFO("release_heap success.");
 #ifdef HAS_ACLRT_MEM_FABRIC_HANDLE
     if (check_support_d2h()) {
@@ -461,19 +482,24 @@ int32_t aclshmem_finalize(uint64_t instance_id)
         ACLSHMEM_CHECK_RET(init_manager->release_heap(HOST_SIDE));
     }
 #endif
-    ACLSHMEM_CHECK_RET(init_manager->finalize_device_state());
-    delete init_manager;
-    init_manager = nullptr;
+    ACLSHMEM_CHECK_RET(init_manager->release_aclshmem_entity(instance_id));
+    // bootstrap finalize
     if (g_state_host.default_stream != nullptr) {
         ACLSHMEM_CHECK_RET(aclrtSynchronizeStream(g_state_host.default_stream));
         ACLSHMEM_CHECK_RET(aclrtDestroyStream(g_state_host.default_stream));
         g_state_host.default_stream = nullptr;
     }
-    memory_manager_destroy();
     aclshmemi_bootstrap_finalize();
+
+    // Only When Process have no instance, then release init_manager.
+    g_init_manager_count--;
+    if (g_init_manager_count == 0) {
+        delete init_manager;
+        init_manager = nullptr;
+    }
     SHM_LOG_INFO("The pe: " << aclshmem_my_pe() << " finalize success.");
     g_state.is_aclshmem_initialized = false;
-    aclshmemi_instance_ctx_destory(instance_id);
+    ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_destroy(instance_id));
     return ACLSHMEM_SUCCESS;
 }
 

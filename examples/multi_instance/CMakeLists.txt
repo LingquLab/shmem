@@ -8,4 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+# MULTI_INSTANCE Macro Needed
+add_compile_definitions(MULTI_INSTANCE)
+
 aclshmem_add_collective_example(multi_instance)
