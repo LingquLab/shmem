@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -33,7 +33,7 @@
 
 int g_npus = 8;
 const char *ipport = "tcp://127.0.0.1:8998";
-int f_rank = 0;
+int f_pe = 0;
 int f_npu = 0;
 
 constexpr int64_t SYNC_FLAG_INTERVAL = 16;
@@ -70,8 +70,8 @@ int group_all_gather(uint64_t instance_id)
     }
     outFile << "M,N,Time(us)\n";
 
-    int rank_id = aclshmem_my_pe();
-    int n_ranks = aclshmem_n_pes();
+    int pe_id = aclshmem_my_pe();
+    int n_pes = aclshmem_n_pes();
 
     // magic is used to sync.
     int magic = 1;
@@ -95,18 +95,18 @@ int group_all_gather(uint64_t instance_id)
         uint8_t *input_host;
         aclrtMallocHost(reinterpret_cast<void**>(&input_host), trans_size * sizeof(T));
         std::string inputFile = "../../examples/multi_instance/golden/allgather_" + std::to_string(trans_size)
-            + "_" + std::to_string(n_ranks) + "/input_gm_" + std::to_string(rank_id) + ".bin";
+            + "_" + std::to_string(n_pes) + "/input_gm_" + std::to_string(pe_id) + ".bin";
         ReadFile(inputFile, input_host, trans_size * sizeof(T));
 
         T *output_host;
-        size_t output_size = n_ranks * trans_size * sizeof(T);
+        size_t output_size = n_pes * trans_size * sizeof(T);
         status = aclrtMallocHost(reinterpret_cast<void**>(&output_host), output_size);
 
         T *golden_host;
         status = aclrtMallocHost(reinterpret_cast<void**>(&golden_host), output_size);
         std::string goldenFile = "../../examples/multi_instance/golden/allgather_" + std::to_string(trans_size)
-            + "_" + std::to_string(n_ranks) + "/golden.bin";
-        ReadFile(goldenFile, golden_host, n_ranks * trans_size * sizeof(T));
+            + "_" + std::to_string(n_pes) + "/golden.bin";
+        ReadFile(goldenFile, golden_host, n_pes * trans_size * sizeof(T));
 
         // Kernel Input Prepare
         void *input_ptr;
@@ -114,7 +114,7 @@ int group_all_gather(uint64_t instance_id)
         aclrtMemcpy(input_ptr, trans_size * sizeof(T), input_host, trans_size * sizeof(T), ACL_MEMCPY_HOST_TO_DEVICE);
 
         void *output_ptr;
-        aclrtMalloc(&output_ptr, trans_size * n_ranks * sizeof(T), ACL_MEM_MALLOC_HUGE_FIRST);
+        aclrtMalloc(&output_ptr, trans_size * n_pes * sizeof(T), ACL_MEM_MALLOC_HUGE_FIRST);
 
         // sync Buffer + data Buffer
         int aiv_num = BLOCK_NUM;
@@ -133,11 +133,11 @@ int group_all_gather(uint64_t instance_id)
         status = aclrtMemcpy(output_host, output_size, output_ptr, output_size, ACL_MEMCPY_DEVICE_TO_HOST);
 
         // Result Check
-        for (int zz = 0; zz < n_ranks * trans_size; zz++) {
+        for (int zz = 0; zz < n_pes * trans_size; zz++) {
             if (static_cast<float>(output_host[zz]) != static_cast<float>(golden_host[zz])) {
                 std::cout << static_cast<float>(output_host[zz]) << " != " << static_cast<float>(golden_host[zz])
                           << ", trans_size is : " << trans_size << ", idx is: " << zz
-                          << ", rank_id is: "<< rank_id << std::endl;
+                          << ", pe_id is: "<< pe_id << std::endl;
                 std::exit(EXIT_FAILURE);
             }
         }
@@ -171,8 +171,8 @@ int aclshmem_instance_create_test(int device_id, aclshmemx_init_attr_t &attr, st
         uint64_t local_mem_size = 1024UL * 1024UL * 1024;
         ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
 
-        int local_rank_id = std::distance(dev_list.begin(), std::find(dev_list.begin(), dev_list.end(), device_id));
-        status = test_set_attr(local_rank_id, dev_list.size(), local_mem_size, ipport, default_flag_uid, &attr);
+        int local_pe_id = std::distance(dev_list.begin(), std::find(dev_list.begin(), dev_list.end(), device_id));
+        status = test_set_attr(local_pe_id, dev_list.size(), local_mem_size, ipport, default_flag_uid, &attr);
         status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &attr);
 
         void *ptr = aclshmem_malloc(1024);
@@ -202,12 +202,12 @@ int aclshmem_instance_destroy_test(int device_id, aclshmemx_init_attr_t &attr, s
 int main(int argc, char *argv[])
 {
     int status = 0;
-    int n_ranks = atoi(argv[INDEX1]);
-    int rank_id = atoi(argv[INDEX2]);
+    int n_pes = atoi(argv[INDEX1]);
+    int pe_id = atoi(argv[INDEX2]);
     ipport = argv[INDEX3];
 
     // Acl && Shmem init
-    int32_t device_id = rank_id % g_npus + f_npu;
+    int32_t device_id = pe_id % g_npus + f_npu;
     status = aclInit(nullptr);
     status = aclrtSetDevice(device_id);
 
@@ -254,6 +254,6 @@ int main(int argc, char *argv[])
         std::exit(EXIT_FAILURE);
     }
 
-    std::cout << "[SUCCESS] demo run success in rank " << rank_id << std::endl;
+    std::cout << "[SUCCESS] demo run success in pe " << pe_id << std::endl;
     return 0;
 }

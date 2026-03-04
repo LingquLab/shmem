@@ -86,13 +86,21 @@ int aclshmemi_init_backend::init_device_state()
     entity_member *elem = entity_map_[g_instance_ctx->id];
 
     int32_t status = ACLSHMEM_SUCCESS;
+    int ret = 0;
     // 初始化hybm，分配meta存储空间
-    auto ret = hybm_init(device_id, 0);
-    if (ret != 0) {
-        SHM_LOG_ERROR("init hybm failed, result: " << ret);
-        return ACLSHMEM_SMEM_ERROR;
+    if (hybm_init_count == 0) {
+        ret = hybm_init(device_id, 0);
+        if (ret != 0) {
+            SHM_LOG_ERROR("init hybm failed, result: " << ret);
+            return ACLSHMEM_SMEM_ERROR;
+        }
     }
+<<<<<<< HEAD
     inited_ = true;
+=======
+    hybm_init_count++;
+
+>>>>>>> c871bea... RANK Revise to PE && Header Time Change to 2026
     mstx_reg_ptr_->add_mem_regions((void *)shm::HYBM_DEVICE_META_ADDR, shm::HYBM_DEVICE_INFO_SIZE, MSTX_GROUP_FOR_STATE);
     mstx_reg_ptr_->mstx_mem_regions_register(MSTX_GROUP_FOR_STATE);
     ret = aclshmemi_control_barrier_all();  // 保证所有rank都初始化了
@@ -101,7 +109,6 @@ int aclshmemi_init_backend::init_device_state()
         return ACLSHMEM_SMEM_ERROR;
     }
 
-    inited_ = true;
     SHM_LOG_INFO("init_device_state success. world_size: " << elem->entity_attr->n_pes);
     return ACLSHMEM_SUCCESS;
 }
@@ -205,12 +212,16 @@ int aclshmemi_init_backend::finalize_device_state()
 {
     // fetch entity_member
     entity_member *elem = entity_map_[g_instance_ctx->id];
-    if (!inited_) {
+    if (hybm_init_count == 0) {
         SHM_LOG_INFO("shm hybm backend not initialized yet, skip finalize device state.");
         return ACLSHMEM_SUCCESS;
     }
-    hybm_uninit();
-    inited_ = false;
+
+    hybm_init_count--;
+    if (hybm_init_count == 0) {
+        hybm_uninit();
+    }
+
     SHM_LOG_INFO("shmemi uninit finished");
     return ACLSHMEM_SUCCESS;
 }

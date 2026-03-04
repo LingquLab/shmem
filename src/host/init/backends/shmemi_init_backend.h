@@ -64,7 +64,7 @@ private:
 
 private:
     int device_id;
-    bool inited_ = false;
+    int hybm_init_count = 0;
 
     shm::mstx_mem_register_base* mstx_reg_ptr_ = nullptr;
 

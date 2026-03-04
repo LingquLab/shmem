@@ -324,7 +324,7 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
     aclshmem_context *aclshmem_resource_ctx = new aclshmem_context(attributes->instance_id);
     aclshmem_resource_domain[attributes->instance_id] = aclshmem_resource_ctx;
 
-    printf("[WARN] USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", instance_id);
+    SHM_LOG_WARN("USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", instance_id);
     return ACLSHMEM_SUCCESS;
 }
 
@@ -393,7 +393,7 @@ int aclshmem_instance_ctx_set(uint64_t instance_id)
             
         return ACLSHMEM_SUCCESS;
     }
-    printf("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
+    SHM_LOG_ERROR("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
     return ACLSHMEM_INNER_ERROR;
 }
 

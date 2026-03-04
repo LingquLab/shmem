@@ -1,6 +1,6 @@
 #!/bin/bash
 # -----------------------------------------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,11 +14,11 @@ PROJECT_ROOT=$( dirname $(dirname "$SCRIPT_DIR"))
 
 cd ${SCRIPT_DIR}
 
-RANK_SIZE="2"
+PE_SIZE="2"
 IPPORT="tcp://127.0.0.1:8766"
 GNPU_NUM="8"
 FIRST_NPU="0"
-FIRST_RANK="0"
+FIRST_PE="0"
 TEST_TYPE="int"
 
 while [[ $# -gt 0 ]]; do
@@ -32,25 +32,25 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             ;;
-        -ranks)
+        -pes)
             if [ -n "$2" ]; then
-                RANK_SIZE="$2"
-                 if [[ "$GNPU_NUM" -gt "$RANK_SIZE" ]]; then
-                    GNPU_NUM="$RANK_SIZE"
-                    echo "Because GNPU_NUM is greater than RANK_SIZE, GNPU_NUM is assigned the value of RANK_SIZE=${RANK_SIZE}."
+                PE_SIZE="$2"
+                 if [[ "$GNPU_NUM" -gt "$PE_SIZE" ]]; then
+                    GNPU_NUM="$PE_SIZE"
+                    echo "Because GNPU_NUM is greater than PE_SIZE, GNPU_NUM is assigned the value of PE_SIZE=${PE_SIZE}."
                 fi
                 shift 2
             else
-                echo "Error: -ranks requires a value."
+                echo "Error: -pes requires a value."
                 exit 1
             fi
             ;;
-        -frank)
+        -fpe)
             if [ -n "$2" ]; then
-                FIRST_RANK="$2"
+                FIRST_PE="$2"
                 shift 2
             else
-                echo "Error: -frank requires a value."
+                echo "Error: -fpe requires a value."
                 exit 1
             fi
             ;;
@@ -91,18 +91,18 @@ done
 # Golden generate
 rm -rf ./golden
 mkdir -p golden
-python3 ./utils/data_gen.py $RANK_SIZE $TEST_TYPE
+python3 ./utils/data_gen.py $PE_SIZE $TEST_TYPE
 
 # Kernel test
 rm -rf ./output
 export SHMEM_UID_SESSION_ID=127.0.0.1:8899
-# MULTI_INSTANCE_PORT_RANGE specify the rank0 listen port range in multi-instance scene default mode
+# MULTI_INSTANCE_PORT_RANGE specify the pe0 listen port range in multi-instance scene default mode
 export MULTI_INSTANCE_PORT_RANGE=1024:2047
 
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:${ASCEND_HOME_PATH}/lib64:$LD_LIBRARY_PATH
 pids=()
 for (( idx =0; idx < ${GNPU_NUM}; idx = idx + 1 )); do
-    msprof --application="${PROJECT_ROOT}/build/bin/multi_instance $RANK_SIZE $idx $IPPORT" --output=${PROJECT_ROOT}/examples/multi_instance/output/ &
+    msprof --application="${PROJECT_ROOT}/build/bin/multi_instance $PE_SIZE $idx $IPPORT" --output=${PROJECT_ROOT}/examples/multi_instance/output/ &
     pid=$!
     pids+=("$pid")
     echo "$pid background process recorded"
@@ -117,9 +117,6 @@ for pid in ${pids[@]}; do
         ret=$cur_ret
     fi
 done
-
-# # Profiling data statistic
-# python3 ./utils/data_statistic.py
 
 cd ${CURRENT_DIR}
 exit $ret
