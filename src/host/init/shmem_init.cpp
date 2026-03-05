@@ -419,6 +419,10 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(check_attr(attributes), "An error occurred while checking the initialization attributes. Please check the initialization parameters.");
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
 
+    // init bootstrap
+    ACLSHMEM_CHECK_RET(aclshmemi_bootstrap_init(bootstrap_flags, attributes));
+    ACLSHMEM_CHECK_RET(aclshmemi_state_init_attr(attributes));
+
     // init backend for memory manager
     g_init_manager_count++;
     if (init_manager == nullptr) {
@@ -426,10 +430,6 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     } else {
         SHM_LOG_INFO("init_manager already exists, skipping creation. ");
     }
-
-    // init bootstrap
-    ACLSHMEM_CHECK_RET(aclshmemi_bootstrap_init(bootstrap_flags, attributes));
-    ACLSHMEM_CHECK_RET(aclshmemi_state_init_attr(attributes));
 
     // aclshmem_entity init
     ACLSHMEM_CHECK_RET(init_manager->bind_aclshmem_entity(attributes, &g_state, &g_boot_handle));
@@ -471,6 +471,7 @@ int32_t aclshmem_finalize(uint64_t instance_id)
     if (init_manager == nullptr) {
         SHM_LOG_INFO("init_manager is null finalize success.");
         g_state.is_aclshmem_initialized = false;
+        ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_destroy(instance_id));
         return ACLSHMEM_SUCCESS;
     }
     // shmem submodules finalize

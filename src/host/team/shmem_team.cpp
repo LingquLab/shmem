@@ -23,6 +23,16 @@ using namespace std;
 uint64_t g_team_mask = 0;
 aclshmemx_team_t *g_aclshmem_team_pool = nullptr;
 
+#define ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(func_name)                                                              \
+    do {                                                                                                            \
+        if (g_instance_ctx->id != 0) {                                                                              \
+            SHM_LOG_WARN("#func_name is not supported in multi-instance mode (instance_id="                         \
+                            << g_instance_ctx->id << "). "                                                          \
+                            << "Only Instance 0 supports team operations. Please Create new instance instead.");    \
+            return ACLSHMEM_NOT_SUPPORTED;                                                                          \
+        }                                                                                                           \
+    } while (0)                                                                                                     
+
 inline std::string team_config2string(aclshmemx_team_t *config)
 {
     std::ostringstream oss;
@@ -280,6 +290,9 @@ int32_t aclshmem_team_split_strided_precheck(aclshmem_team_t parent_team, int32_
 int32_t aclshmem_team_split_strided(aclshmem_team_t parent_team, int32_t pe_start, int32_t pe_stride, int32_t pe_size,
                                  aclshmem_team_t *new_team)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     auto ret = aclshmem_team_split_strided_precheck(parent_team, pe_start, pe_stride, pe_size, new_team);
     if (ret != ACLSHMEM_SUCCESS) {
         return ret;
@@ -427,6 +440,9 @@ int aclshmemi_team_split_2d_y(aclshmem_team_t &parent_team, int32_t &y_team_coun
 
 int aclshmem_team_split_2d(aclshmem_team_t parent_team, int x_range, aclshmem_team_t *x_team, aclshmem_team_t *y_team)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     auto ret = aclshmemi_team_split_2d_precheck(parent_team, x_range, x_team, y_team);
     if (ret != ACLSHMEM_SUCCESS) {
         return ret;
@@ -452,6 +468,9 @@ int aclshmem_team_split_2d(aclshmem_team_t parent_team, int x_range, aclshmem_te
 
 int32_t aclshmem_team_translate_pe(aclshmem_team_t src_team, int32_t src_pe, aclshmem_team_t dest_team)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     if (!is_valid_team(src_team) || !is_valid_team(dest_team)) {
         return -1;
     }
@@ -489,6 +508,9 @@ int32_t aclshmem_n_pes(void)
 
 int32_t aclshmem_team_my_pe(aclshmem_team_t team)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     if (is_valid_team(team)) {
         return g_aclshmem_team_pool[team].mype;
     } else {
@@ -498,6 +520,9 @@ int32_t aclshmem_team_my_pe(aclshmem_team_t team)
 
 int32_t aclshmem_team_n_pes(aclshmem_team_t team)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     if (is_valid_team(team)) {
         return g_aclshmem_team_pool[team].size;
     } else {
@@ -507,6 +532,9 @@ int32_t aclshmem_team_n_pes(aclshmem_team_t team)
 
 int aclshmem_team_get_config(aclshmem_team_t team, aclshmem_team_config_t *config)
 {
+    // Not Single Instance Mode
+    ACLSHMEM_TEAM_CHECK_SINGLE_INSTANCE(aclshmem_team_split_strided);
+
     ACLSHMEM_CHECK_RET(config == nullptr);
     if (is_valid_team(team)) {
         *config = g_aclshmem_team_pool[team].config;
