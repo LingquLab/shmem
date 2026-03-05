@@ -239,62 +239,65 @@ int32_t aclshmemi_signal_init()
 
 int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
 {
+    // 1. Get Port Range From Environment
     const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
     if (env_port_range == nullptr) {
         SHM_LOG_ERROR("The environment variable MULTI_INSTANCE_PORT_RANGE is not set.");
         return ACLSHMEM_INVALID_VALUE;
     }
+
     std::string env_port_range_str(env_port_range);
-    std::size_t pos = env_port_range_str.find(':');
-    if (pos == std::string::npos) {
+    std::size_t env_pos = env_port_range_str.find(':');
+    if (env_pos == std::string::npos) {
         SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE format should be start_port:end_port");
         return ACLSHMEM_INVALID_VALUE;
     }
 
-    uint16_t start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, pos)));
-    uint16_t end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(pos + 1, env_port_range_str.size())));
+    uint16_t start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, env_pos)));
+    uint16_t end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(env_pos + 1, env_port_range_str.size())));
     if (end_port < start_port) {
         SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE: start_port " << start_port << " exceeds end_port " << end_port);
         return ACLSHMEM_INVALID_VALUE;
     }
 
+    // 2. Check if instance_id is valid
     int max_instance_num = end_port - start_port;
-
     uint64_t instance_id = attributes->instance_id;
-
-    if (instance_id > max_instance_num) {
+    if (instance_id > static_cast<uint64_t>(max_instance_num)) {
         SHM_LOG_ERROR("instance_id " << instance_id << " exceeds max_instance_num " << max_instance_num << " in default mode");
         return ACLSHMEM_INVALID_VALUE;
     }
-    uint16_t port = start_port + instance_id;
+    uint16_t port = start_port + static_cast<uint16_t>(instance_id);
 
-    size_t ipport_len = 0;
-    if (attributes->ip_port != nullptr) {
-        std::string ip_port_str(attributes->ip_port);
-        std::size_t pos = ip_port_str.find(':', ip_port_str.find(':') + 1);
-
-        if (pos == std::string::npos) {
-            SHM_LOG_ERROR("ip_port format should be ip:port");
-            return ACLSHMEM_INVALID_VALUE;
-        }
-        uint16_t input_port = static_cast<uint16_t>(std::stoi(ip_port_str.substr(pos + 1, ip_port_str.size())));
-        if (input_port != 0) {
-            SHM_LOG_ERROR("input_port must be 0 in default mode, but input_port is " << input_port);
-            return ACLSHMEM_INVALID_VALUE;
-        }
-
-        std::string instance_ipport = ip_port_str.substr(0, pos) + ":" + std::to_string(port);
-        ipport_len = std::min(instance_ipport.size(), static_cast<std::size_t>(ACLSHMEM_MAX_IP_PORT_LEN - 1));
-        std::copy_n(instance_ipport.c_str(), ipport_len, attributes->ip_port);
-
-        if (instance_ipport[0] == '\0') {
-            SHM_LOG_ERROR("my_rank:" << attributes->my_pe << " instance ipport is nullptr!");
-            return ACLSHMEM_INVALID_VALUE;
-        }
-    } else {
-        SHM_LOG_WARN("init with my_rank:" << attributes->my_pe << " ip_port is nullptr!");
+    // 3. If ip_port is null, return
+    if (attributes->ip_port == nullptr) {
+        SHM_LOG_ERROR("init with my_rank:" << attributes->my_pe << " ip_port is nullptr!");
+        return ACLSHMEM_INVALID_VALUE;
     }
 
+    // 4. replace ip_port in attributes
+    std::string ip_port_str(attributes->ip_port);
+    std::size_t pos = ip_port_str.find(':', ip_port_str.find(':') + 1);
+    if (pos == std::string::npos) {
+        SHM_LOG_ERROR("ip_port format should be ip:port");
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    uint16_t input_port = static_cast<uint16_t>(std::stoi(ip_port_str.substr(pos + 1, ip_port_str.size())));
+    if (input_port != 0) {
+        SHM_LOG_ERROR("input_port must be 0 in default mode, but input_port is " << input_port);
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    std::string instance_ipport = ip_port_str.substr(0, pos) + ":" + std::to_string(port);
+    if (instance_ipport.empty()) {
+        SHM_LOG_ERROR("my_rank:" << attributes->my_pe << " instance ipport is nullptr!");
+        return ACLSHMEM_INVALID_VALUE;
+    }
+
+    // 5. Write port in attributes
+    size_t ipport_len = std::min(instance_ipport.size(), static_cast<std::size_t>(ACLSHMEM_MAX_IP_PORT_LEN - 1));
+    std::copy_n(instance_ipport.c_str(), ipport_len, attributes->ip_port);
     attributes->ip_port[ipport_len] = '\0';
 
     return ACLSHMEM_SUCCESS;
@@ -315,7 +318,7 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
     }
 
     // aclshmem_instance port selection, if init with uid, skip
-    if (attributes->comm_args == nullptr) {
+    if (attributes->ip_port[0] != '\0' || attributes->comm_args == nullptr) {
         ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
     }
 

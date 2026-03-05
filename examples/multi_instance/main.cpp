@@ -173,6 +173,9 @@ int aclshmem_instance_create_test(int device_id, aclshmemx_init_attr_t &attr, st
 
         int local_pe_id = std::distance(dev_list.begin(), std::find(dev_list.begin(), dev_list.end(), device_id));
         status = test_set_attr(local_pe_id, dev_list.size(), local_mem_size, ipport, default_flag_uid, &attr);
+
+        // multi_instance default mode need comm_args is nullptr
+        attr.comm_args = nullptr;
         status = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &attr);
 
         void *ptr = aclshmem_malloc(1024);
