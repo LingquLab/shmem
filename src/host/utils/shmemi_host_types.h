@@ -40,7 +40,7 @@ typedef struct aclshmemi_bootstrap_handle {
     int (*allgather)(const void *sendbuf, void *recvbuf, int size, aclshmemi_bootstrap_handle *boot_handle);
     int (*barrier)(aclshmemi_bootstrap_handle *boot_handle);
     int (*alltoall)(const void *sendbuf, void *recvbuf, int size, aclshmemi_bootstrap_handle *boot_handle);
-    void (*global_exit)(int status);
+    void (*global_exit)(int status, aclshmemi_bootstrap_handle *boot_handle);
     aclshmem_decrypt_handler decrypt_handler;
 
     int32_t     mype;

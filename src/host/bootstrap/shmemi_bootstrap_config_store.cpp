@@ -82,9 +82,20 @@ int aclshmemi_bootstrap_plugin_pre_init(aclshmemi_bootstrap_handle_t* handle) {
     return ACLSHMEM_SUCCESS;
 }
 
-void config_store_bootstrap_global_exit(int status)
+void config_store_bootstrap_global_exit(int status, aclshmemi_bootstrap_handle_t* handle)
 {
-    return;
+    // Get Bootstrap state
+    auto state = static_cast<ConfigStoreState*>(handle->bootstrap_state);
+    if (!state) {
+        SHM_LOG_ERROR("handle->state is NULL"); 
+        return;
+    }
+
+    if (state->group_engine_ == nullptr) {
+        SHM_LOG_ERROR("Group is NULL"); 
+        return; 
+    } 
+    state->group_engine_->GroupBroadcastExit(status);
 }
 
 int32_t config_store_set_tls_info(bool enable, const char *tls_info, const uint32_t tls_info_len)
@@ -127,6 +138,7 @@ static int config_store_bootstrap_finalize(aclshmemi_bootstrap_handle_t *handle)
 
     state->group_engine_ = nullptr;
     state->store_ = nullptr;
+    delete state;
 
     return ACLSHMEM_SUCCESS;
 }

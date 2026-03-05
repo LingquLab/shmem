@@ -95,12 +95,8 @@ int aclshmemi_init_backend::init_device_state()
             return ACLSHMEM_SMEM_ERROR;
         }
     }
-<<<<<<< HEAD
-    inited_ = true;
-=======
     hybm_init_count++;
 
->>>>>>> c871bea... RANK Revise to PE && Header Time Change to 2026
     mstx_reg_ptr_->add_mem_regions((void *)shm::HYBM_DEVICE_META_ADDR, shm::HYBM_DEVICE_INFO_SIZE, MSTX_GROUP_FOR_STATE);
     mstx_reg_ptr_->mstx_mem_regions_register(MSTX_GROUP_FOR_STATE);
     ret = aclshmemi_control_barrier_all();  // 保证所有rank都初始化了

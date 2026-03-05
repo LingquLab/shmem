@@ -314,8 +314,10 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
         return ACLSHMEM_SUCCESS;
     }
 
-    // aclshmem_instance port selection
-    ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+    // aclshmem_instance port selection, if init with uid, skip
+    if (attributes->comm_args == nullptr) {
+        ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+    }
 
     // Create aclshmem_instance_ctx
     aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, nullptr};
@@ -324,7 +326,7 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
     aclshmem_context *aclshmem_resource_ctx = new aclshmem_context(attributes->instance_id);
     aclshmem_resource_domain[attributes->instance_id] = aclshmem_resource_ctx;
 
-    SHM_LOG_WARN("USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance %lu !\n", instance_id);
+    SHM_LOG_WARN("PE: " << attributes->my_pe << " USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance " << instance_id << " !");
     return ACLSHMEM_SUCCESS;
 }
 
@@ -393,7 +395,7 @@ int aclshmem_instance_ctx_set(uint64_t instance_id)
             
         return ACLSHMEM_SUCCESS;
     }
-    SHM_LOG_ERROR("aclshmem_instance_ctx_set failed ! Can't find %lu instance !\n", instance_id);
+    SHM_LOG_ERROR("aclshmem_instance_ctx_set failed ! Can't find instance " << instance_id << " !");
     return ACLSHMEM_INNER_ERROR;
 }
 
@@ -599,7 +601,7 @@ int32_t aclshmemx_set_extern_logger(void (*func)(int level, const char *msg))
 void aclshmem_global_exit(int status)
 {
     if (g_boot_handle.is_bootstraped == true) {
-        g_boot_handle.global_exit(status);
+        g_boot_handle.global_exit(status, &g_boot_handle);
     }
     SHM_LOG_WARN("Bootstrap not initialized. Global_exit Do nothing. ");
 }
