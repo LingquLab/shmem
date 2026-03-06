@@ -24,10 +24,13 @@
 #include "utils/mstx/mstx_mem_register.h"
 
 typedef struct entity_member {
-    void *entity_gva = nullptr;
+    void *hbm_gva = nullptr;
+    void *dram_gva = nullptr;
 
-    hybm_entity_t entity = nullptr;
-    hybm_mem_slice_t entity_slice = nullptr;
+    hybm_entity_t hbm_entity = nullptr;
+    hybm_entity_t dram_entity = nullptr;
+    hybm_mem_slice_t hbm_slice = nullptr;
+    hybm_mem_slice_t dram_slice = nullptr;
 
     aclshmemx_init_attr_t *entity_attr;
     aclshmemi_bootstrap_handle_t *entity_boot_handle;

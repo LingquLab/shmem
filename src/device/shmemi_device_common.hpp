@@ -24,8 +24,8 @@ ACLSHMEM_DEVICE uint64_t aclshmem_instance_ctx_get()
 
 ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
 {
-    // Set aclshmem_instance Ctx
-    g_instance_id = instance_id;
+    // Set aclshmem_instance Ctx, one instance have dram and hbm entity, so need << 1.
+    g_instance_id = instance_id << 1;
     return;
 }
 

@@ -443,7 +443,6 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
 #ifdef HAS_ACLRT_MEM_FABRIC_HANDLE
     if (check_support_d2h()) {
         // only reserve dramp heap, skip setup_heap for host dram, setup heap when malloc on host
-        ACLSHMEM_CHECK_RET(init_manager->bind_aclshmem_entity(attributes, &g_state, &g_boot_handle, HOST_SIDE));
         ACLSHMEM_CHECK_RET(init_manager->reserve_heap(HOST_SIDE));
     }
 #endif
