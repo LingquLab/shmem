@@ -63,7 +63,12 @@ int aclshmemi_init_backend::bind_aclshmem_entity(aclshmemx_init_attr_t *attr, ac
 int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[instance_id];
+    auto it = entity_map_.find(instance_id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     if (elem->entity_device_state != nullptr) {
         std::free(elem->entity_device_state);
@@ -83,7 +88,12 @@ int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
 int aclshmemi_init_backend::init_device_state()
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     int32_t status = ACLSHMEM_SUCCESS;
     int ret = 0;
@@ -112,12 +122,17 @@ int aclshmemi_init_backend::init_device_state()
 
 int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
 {
-    // fetch entity_member
     uint64_t instance_id = g_instance_ctx->id;
-    entity_member *elem = entity_map_[instance_id];
+    // fetch entity_member
+    auto it = entity_map_.find(instance_id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto attributes = elem->entity_attr;
-    auto host_state_ = elem->entity_host_state;
+    auto host_state = elem->entity_host_state;
 
     // 创建entity
     hybm_options options;
@@ -141,10 +156,10 @@ int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
     if (mem_type == HOST_SIDE) {
         options.memType = HYBM_MEM_TYPE_HOST;
         options.deviceVASpace = 0;
-        options.hostVASpace = host_state_->heap_size;
+        options.hostVASpace = host_state->heap_size;
     } else {
         options.memType = HYBM_MEM_TYPE_DEVICE;
-        options.deviceVASpace = host_state_->heap_size;
+        options.deviceVASpace = host_state->heap_size;
         options.hostVASpace = 0;
     }
     options.preferredGVA = 0;
@@ -172,40 +187,45 @@ int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::update_device_state(void* host_ptr, size_t size)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto hbm_entity = elem->hbm_entity;
-    auto host_state_ = elem->entity_host_state;
-    auto device_state_ = elem->entity_device_state;
+    auto host_state = elem->entity_host_state;
+    auto device_state = elem->entity_device_state;
 
-    int32_t ptr_size = host_state_->npes * sizeof(void *);
+    int32_t ptr_size = host_state->npes * sizeof(void *);
 
-    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->p2p_device_heap_base, ptr_size, host_state_->p2p_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
-    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->rdma_device_heap_base, ptr_size, host_state_->rdma_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
-    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->sdma_device_heap_base, ptr_size, host_state_->sdma_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
-    if (host_state_->host_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->p2p_host_heap_base, ptr_size,
-            host_state_->p2p_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
-        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->rdma_host_heap_base, ptr_size,
-            host_state_->rdma_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
-        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state_->sdma_host_heap_base, ptr_size,
-            host_state_->sdma_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->p2p_device_heap_base, ptr_size, host_state->p2p_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->rdma_device_heap_base, ptr_size, host_state->rdma_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+    ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->sdma_device_heap_base, ptr_size, host_state->sdma_device_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+    if (host_state->host_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->p2p_host_heap_base, ptr_size,
+            host_state->p2p_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->rdma_host_heap_base, ptr_size,
+            host_state->rdma_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
+        ACLSHMEM_CHECK_RET(aclrtMemcpy(device_state->sdma_host_heap_base, ptr_size,
+            host_state->sdma_host_heap_base, ptr_size, ACL_MEMCPY_HOST_TO_DEVICE));
     }
-    auto backup_p2p = device_state_->p2p_device_heap_base;
-    auto backup_rdma = device_state_->rdma_device_heap_base;
-    auto backup_sdma = device_state_->sdma_device_heap_base;
-    auto backup_host_p2p = device_state_->p2p_host_heap_base;
-    auto backup_host_rdma = device_state_->rdma_host_heap_base;
-    auto backup_host_sdma = device_state_->sdma_host_heap_base;
-    std::memcpy(device_state_, host_ptr, size);
-    device_state_->p2p_device_heap_base = backup_p2p;
-    device_state_->rdma_device_heap_base = backup_rdma;
-    device_state_->sdma_device_heap_base = backup_sdma;
-    device_state_->p2p_host_heap_base = backup_host_p2p;
-    device_state_->rdma_host_heap_base = backup_host_rdma;
-    device_state_->sdma_host_heap_base = backup_host_sdma;
+    auto backup_p2p = device_state->p2p_device_heap_base;
+    auto backup_rdma = device_state->rdma_device_heap_base;
+    auto backup_sdma = device_state->sdma_device_heap_base;
+    auto backup_host_p2p = device_state->p2p_host_heap_base;
+    auto backup_host_rdma = device_state->rdma_host_heap_base;
+    auto backup_host_sdma = device_state->sdma_host_heap_base;
+    std::memcpy(device_state, host_ptr, size);
+    device_state->p2p_device_heap_base = backup_p2p;
+    device_state->rdma_device_heap_base = backup_rdma;
+    device_state->sdma_device_heap_base = backup_sdma;
+    device_state->p2p_host_heap_base = backup_host_p2p;
+    device_state->rdma_host_heap_base = backup_host_rdma;
+    device_state->sdma_host_heap_base = backup_host_sdma;
 
-    auto ret = hybm_set_extra_context(hbm_entity, device_state_, size);
+    auto ret = hybm_set_extra_context(hbm_entity, device_state, size);
     if (ret != ACLSHMEM_SUCCESS) {
         SHM_LOG_ERROR("hybm_set_extra_context failed, ret: " << ret);
         return ret;
@@ -216,7 +236,12 @@ int aclshmemi_init_backend::update_device_state(void* host_ptr, size_t size)
 int aclshmemi_init_backend::finalize_device_state()
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
     if (hybm_init_count == 0) {
         SHM_LOG_INFO("shm hybm backend not initialized yet, skip finalize device state.");
         return ACLSHMEM_SUCCESS;
@@ -240,25 +265,30 @@ int aclshmemi_init_backend::reserve_heap(aclshmem_mem_type_t mem_type)
     }
 
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
-    auto host_state_ = elem->entity_host_state;
+    auto host_state = elem->entity_host_state;
 
     void *gva = nullptr;
     ret = hybm_reserve_mem_space(entity, 0, &gva);
-    auto aligned = ALIGN_UP(host_state_->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
+    auto aligned = ALIGN_UP(host_state->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
     if (ret != 0 || gva == nullptr) {
         SHM_LOG_ERROR("reserve mem failed, result: " << ret << ", mem_type: " << mem_type << ".");
         return ACLSHMEM_SMEM_ERROR;
     }
     if (mem_type == HOST_SIDE) {
         elem->dram_gva = gva;
-        mstx_reg_ptr_->add_mem_regions_multi_pe_align(elem->dram_gva, host_state_->heap_size, aligned, host_state_->npes, MSTX_GROUP_FOR_HOST_HEAP);
+        mstx_reg_ptr_->add_mem_regions_multi_pe_align(elem->dram_gva, host_state->heap_size, aligned, host_state->npes, MSTX_GROUP_FOR_HOST_HEAP);
         mstx_reg_ptr_->mstx_mem_regions_register(MSTX_GROUP_FOR_HOST_HEAP);
     } else {
         elem->hbm_gva = gva;
-        mstx_reg_ptr_->add_mem_regions_multi_pe_align(elem->hbm_gva, host_state_->heap_size, aligned, host_state_->npes, MSTX_GROUP_FOR_DEVICE_HEAP);
+        mstx_reg_ptr_->add_mem_regions_multi_pe_align(elem->hbm_gva, host_state->heap_size, aligned, host_state->npes, MSTX_GROUP_FOR_DEVICE_HEAP);
         mstx_reg_ptr_->mstx_mem_regions_register(MSTX_GROUP_FOR_DEVICE_HEAP);
     }
     SHM_LOG_INFO("reserve_heap success, mem_type: " << mem_type << ".");
@@ -267,32 +297,37 @@ int aclshmemi_init_backend::reserve_heap(aclshmem_mem_type_t mem_type)
 
 int aclshmemi_init_backend::reach_info_init(void *&gva)
 {
-    // fetch entity_member
     uint64_t instance_id = g_instance_ctx->id;
-    entity_member *elem = entity_map_[instance_id];
+    // fetch entity_member
+    auto it = entity_map_.find(instance_id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto hbm_entity = elem->hbm_entity;
-    auto host_state_ = elem->entity_host_state;
+    auto host_state = elem->entity_host_state;
 
-    auto aligned = ALIGN_UP(host_state_->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
+    auto aligned = ALIGN_UP(host_state->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
 
-    for (int32_t i = 0; i < host_state_->npes; i++) {
+    for (int32_t i = 0; i < host_state->npes; i++) {
         hybm_data_op_type reaches_types;
         auto ret = hybm_entity_reach_types(hbm_entity, i, reaches_types, 0);
         if (ret != 0) {
             SHM_LOG_ERROR("hybm_entity_reach_types failed: " << ret);
             return ACLSHMEM_SMEM_ERROR;
         }
-        host_state_->p2p_device_heap_base[i] = (void *)((uintptr_t)gva + aligned * static_cast<uint32_t>(i));
-        SHM_LOG_DEBUG("rank " << i << " p2p_heap_base: " << host_state_->p2p_device_heap_base[i]);
+        host_state->p2p_device_heap_base[i] = (void *)((uintptr_t)gva + aligned * static_cast<uint32_t>(i));
+        SHM_LOG_DEBUG("rank " << i << " p2p_heap_base: " << host_state->p2p_device_heap_base[i]);
         if (reaches_types & HYBM_DOP_TYPE_MTE) {
-            host_state_->topo_list[i] |= ACLSHMEM_TRANSPORT_MTE;
+            host_state->topo_list[i] |= ACLSHMEM_TRANSPORT_MTE;
         }
         if (reaches_types & HYBM_DOP_TYPE_DEVICE_RDMA) {
-            host_state_->topo_list[i] |= ACLSHMEM_TRANSPORT_ROCE;
+            host_state->topo_list[i] |= ACLSHMEM_TRANSPORT_ROCE;
         }
         if (reaches_types & HYBM_DOP_TYPE_DEVICE_SDMA) {
-            host_state_->topo_list[i] |= ACLSHMEM_TRANSPORT_SDMA;
+            host_state->topo_list[i] |= ACLSHMEM_TRANSPORT_SDMA;
         }
         if (reaches_types & HYBM_DOP_TYPE_DEVICE_UDMA) {
             host_state_->topo_list[i] |= ACLSHMEM_TRANSPORT_UDMA;
@@ -304,9 +339,14 @@ int aclshmemi_init_backend::reach_info_init(void *&gva)
 
 int aclshmemi_init_backend::exchange_slice(aclshmem_mem_type_t mem_type)
 {
-    // fetch entity_member
     uint64_t instance_id = g_instance_ctx->id;
-    entity_member *elem = entity_map_[instance_id];
+    // fetch entity_member
+    auto it = entity_map_.find(instance_id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     // export memory
     hybm_exchange_info ex_info;
@@ -314,23 +354,23 @@ int aclshmemi_init_backend::exchange_slice(aclshmem_mem_type_t mem_type)
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto slice = mem_type == HOST_SIDE ? elem->dram_slice : elem->hbm_slice;
-    auto host_state_ = elem->entity_host_state;
-    auto boot_handle_ = elem->entity_boot_handle;
+    auto host_state = elem->entity_host_state;
+    auto boot_handle = elem->entity_boot_handle;
     auto ret = hybm_export(entity, slice, 0, &ex_info);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm export slice failed, result: " << ret);
         return ret;
     }
 
-    hybm_exchange_info all_ex_info[host_state_->npes];
-    ret = boot_handle_->allgather((void *)&ex_info, (void *)all_ex_info, sizeof(hybm_exchange_info), boot_handle_);
+    hybm_exchange_info all_ex_info[host_state->npes];
+    ret = boot_handle->allgather((void *)&ex_info, (void *)all_ex_info, sizeof(hybm_exchange_info), boot_handle);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm gather export slice failed, result: " << ret);
         return ret;
     }
 
     // import memory
-    ret = hybm_import(entity, all_ex_info, host_state_->npes, nullptr, 0);
+    ret = hybm_import(entity, all_ex_info, host_state->npes, nullptr, 0);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm import failed, result: " << ret);
         return ret;
@@ -346,14 +386,19 @@ int aclshmemi_init_backend::exchange_slice(aclshmem_mem_type_t mem_type)
 
 int aclshmemi_init_backend::exchange_entity(aclshmem_mem_type_t mem_type)
 {
-    // fetch entity_member
     uint64_t instance_id = g_instance_ctx->id;
-    entity_member *elem = entity_map_[instance_id];
+    // fetch entity_member
+    auto it = entity_map_.find(instance_id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     // export entity
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
-    auto host_state_ = elem->entity_host_state;
-    auto boot_handle_ = elem->entity_boot_handle;
+    auto host_state = elem->entity_host_state;
+    auto boot_handle = elem->entity_boot_handle;
     hybm_exchange_info ex_info;
     bzero(&ex_info, sizeof(ex_info));
     auto ret = hybm_export(entity, nullptr, 0, &ex_info);
@@ -366,14 +411,14 @@ int aclshmemi_init_backend::exchange_entity(aclshmem_mem_type_t mem_type)
         return ACLSHMEM_SUCCESS;
     }
 
-    hybm_exchange_info all_ex_info[host_state_->npes];
-    ret = boot_handle_->allgather((void *)&ex_info, (void *)all_ex_info, sizeof(hybm_exchange_info), boot_handle_);
+    hybm_exchange_info all_ex_info[host_state->npes];
+    ret = boot_handle->allgather((void *)&ex_info, (void *)all_ex_info, sizeof(hybm_exchange_info), boot_handle);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm gather export entity failed, result: " << ret);
         return ret;
     }
     // import entity
-    ret = hybm_import(entity, all_ex_info, host_state_->npes, nullptr, 0);
+    ret = hybm_import(entity, all_ex_info, host_state->npes, nullptr, 0);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm import entity failed, result: " << ret);
         return ret;
@@ -390,19 +435,24 @@ int aclshmemi_init_backend::exchange_entity(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::setup_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto mType = mem_type == HOST_SIDE ? HYBM_MEM_TYPE_HOST : HYBM_MEM_TYPE_DEVICE;
 
-    auto host_state_ = elem->entity_host_state;
+    auto host_state = elem->entity_host_state;
     auto attributes = elem->entity_attr;
-    auto device_state_ = elem->entity_device_state;
+    auto device_state = elem->entity_device_state;
 
     // alloc memory
-    auto slice = hybm_alloc_local_memory(entity, mType, host_state_->heap_size, 0);
+    auto slice = hybm_alloc_local_memory(entity, mType, host_state->heap_size, 0);
     if (slice == nullptr) {
-        SHM_LOG_ERROR("alloc local mem failed, size: " << host_state_->heap_size);
+        SHM_LOG_ERROR("alloc local mem failed, size: " << host_state->heap_size);
         return ACLSHMEM_SMEM_ERROR;
     }
     if (mem_type == HOST_SIDE) {
@@ -428,80 +478,85 @@ int aclshmemi_init_backend::setup_heap(aclshmem_mem_type_t mem_type)
         return ret;
     }
     if (mem_type == HOST_SIDE) {
-        auto aligned = ALIGN_UP(host_state_->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
-        host_state_->host_heap_base = (void *)((uintptr_t)elem->dram_gva + aligned * static_cast<uint32_t>(attributes->my_pe));
-        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->p2p_host_heap_base, host_state_->npes * sizeof(void *)));
-        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->rdma_host_heap_base, host_state_->npes * sizeof(void *)));
-        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->sdma_host_heap_base, host_state_->npes * sizeof(void *)));
+        auto aligned = ALIGN_UP(host_state->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
+        host_state->host_heap_base = (void *)((uintptr_t)elem->dram_gva + aligned * static_cast<uint32_t>(attributes->my_pe));
+        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->p2p_host_heap_base, host_state->npes * sizeof(void *)));
+        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->rdma_host_heap_base, host_state->npes * sizeof(void *)));
+        ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->sdma_host_heap_base, host_state->npes * sizeof(void *)));
 
-        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->p2p_host_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->rdma_host_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->sdma_host_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-        for (int32_t i = 0; i < host_state_->npes; i++) {
-            host_state_->p2p_host_heap_base[i] = (void *)((uintptr_t)elem->dram_gva + aligned * static_cast<uint32_t>(i));
+        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->p2p_host_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->rdma_host_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+        ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->sdma_host_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+        for (int32_t i = 0; i < host_state->npes; i++) {
+            host_state->p2p_host_heap_base[i] = (void *)((uintptr_t)elem->dram_gva + aligned * static_cast<uint32_t>(i));
         }
-        SHM_LOG_DEBUG("host side dram heap setup successed, host_state_->host_heap_base: " << (void *)(uintptr_t)host_state_->host_heap_base);
+        SHM_LOG_DEBUG("host side dram heap setup successed, host_state->host_heap_base: " << (void *)(uintptr_t)host_state->host_heap_base);
         return ACLSHMEM_SUCCESS;
     }
     // device side heap info save
-    auto aligned = ALIGN_UP(host_state_->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
-    host_state_->heap_base = (void *)((uintptr_t)elem->hbm_gva + aligned * static_cast<uint32_t>(attributes->my_pe));
-    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->p2p_device_heap_base, host_state_->npes * sizeof(void *)));
-    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->rdma_device_heap_base, host_state_->npes * sizeof(void *)));
-    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state_->sdma_device_heap_base, host_state_->npes * sizeof(void *)));
+    auto aligned = ALIGN_UP(host_state->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
+    host_state->heap_base = (void *)((uintptr_t)elem->hbm_gva + aligned * static_cast<uint32_t>(attributes->my_pe));
+    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->p2p_device_heap_base, host_state->npes * sizeof(void *)));
+    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->rdma_device_heap_base, host_state->npes * sizeof(void *)));
+    ACLSHMEM_CHECK_RET(aclrtMallocHost((void **)&host_state->sdma_device_heap_base, host_state->npes * sizeof(void *)));
 
-    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->p2p_device_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->rdma_device_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state_->sdma_device_heap_base, host_state_->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
-    SHM_LOG_DEBUG("device side hbm heap setup successed, host_state_->heap_base: " << (void *)(uintptr_t)host_state_->heap_base << " p2p_device_heap_base: " << (void *)(uintptr_t)device_state_->p2p_device_heap_base);
+    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->p2p_device_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->rdma_device_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLSHMEM_CHECK_RET(aclrtMalloc((void **)&device_state->sdma_device_heap_base, host_state->npes * sizeof(void *), ACL_MEM_MALLOC_HUGE_FIRST));
+    SHM_LOG_DEBUG("device side hbm heap setup successed, host_state->heap_base: " << (void *)(uintptr_t)host_state->heap_base << " p2p_device_heap_base: " << (void *)(uintptr_t)device_state->p2p_device_heap_base);
     ret = reach_info_init(elem->hbm_gva);
     if (ret != 0) {
         SHM_LOG_ERROR("reach_info_init failed, result: " << ret);
         return ret;
     }
 
-    host_state_->is_aclshmem_created = true;
+    host_state->is_aclshmem_created = true;
     return ACLSHMEM_SUCCESS;
 }
 
 int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
-    auto host_state_ = elem->entity_host_state;
-    auto device_state_ = elem->entity_device_state;
+    auto host_state = elem->entity_host_state;
+    auto device_state = elem->entity_device_state;
 
-    if (host_state_->p2p_device_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->p2p_device_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->p2p_device_heap_base));
-        host_state_->p2p_device_heap_base = nullptr;
+    if (host_state->p2p_device_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->p2p_device_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->p2p_device_heap_base));
+        host_state->p2p_device_heap_base = nullptr;
     }
-    if (host_state_->rdma_device_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->rdma_device_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->rdma_device_heap_base));
-        host_state_->rdma_device_heap_base = nullptr;
+    if (host_state->rdma_device_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->rdma_device_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->rdma_device_heap_base));
+        host_state->rdma_device_heap_base = nullptr;
     }
-    if (host_state_->sdma_device_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->sdma_device_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->sdma_device_heap_base));
-        host_state_->sdma_device_heap_base = nullptr;
+    if (host_state->sdma_device_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->sdma_device_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->sdma_device_heap_base));
+        host_state->sdma_device_heap_base = nullptr;
     }
-    if (host_state_->p2p_host_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->p2p_host_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->p2p_host_heap_base));
-        host_state_->p2p_host_heap_base = nullptr;
+    if (host_state->p2p_host_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->p2p_host_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->p2p_host_heap_base));
+        host_state->p2p_host_heap_base = nullptr;
     }
-    if (host_state_->rdma_host_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->rdma_host_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->rdma_host_heap_base));
-        host_state_->rdma_host_heap_base = nullptr;
+    if (host_state->rdma_host_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->rdma_host_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->rdma_host_heap_base));
+        host_state->rdma_host_heap_base = nullptr;
     }
-    if (host_state_->sdma_host_heap_base != nullptr) {
-        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state_->sdma_host_heap_base));
-        ACLSHMEM_CHECK_RET(aclrtFree(device_state_->sdma_host_heap_base));
-        host_state_->sdma_host_heap_base = nullptr;
+    if (host_state->sdma_host_heap_base != nullptr) {
+        ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->sdma_host_heap_base));
+        ACLSHMEM_CHECK_RET(aclrtFree(device_state->sdma_host_heap_base));
+        host_state->sdma_host_heap_base = nullptr;
     }
 
     if (entity == nullptr) {
@@ -515,7 +570,12 @@ int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::release_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end() || it->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto reserved_mem = mem_type == HOST_SIDE ? elem->dram_gva : elem->hbm_gva;
@@ -549,21 +609,26 @@ int aclshmemi_init_backend::aclshmemi_control_barrier_all()
 int aclshmemi_init_backend::is_alloc_size_symmetric(size_t size)
 {
     // fetch entity_member
-    entity_member *elem = entity_map_[g_instance_ctx->id];
+    auto iter = entity_map_.find(g_instance_ctx->id);
+    if (iter == entity_map_.end() || iter->second == nullptr) {
+        SHM_LOG_ERROR("Inner backend find instance context failed !");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    entity_member *elem = iter->second;
 
-    auto host_state_ = elem->entity_host_state;
-    auto boot_handle_ = elem->entity_boot_handle;
+    auto host_state = elem->entity_host_state;
+    auto boot_handle = elem->entity_boot_handle;
 
-    std::vector<size_t> all_size(host_state_->npes, 0);
+    std::vector<size_t> all_size(host_state->npes, 0);
 
     int ret = 0;
-    ret = boot_handle_->allgather(&size, all_size.data(), static_cast<int>(sizeof(size_t)), boot_handle_);
+    ret = boot_handle->allgather(&size, all_size.data(), static_cast<int>(sizeof(size_t)), boot_handle);
     if (ret != ACLSHMEM_SUCCESS) {
         SHM_LOG_ERROR("bootstrap allgather failed, ret: " <<ret);
         return ret;
     }
 
-    for (int i = 0; i < host_state_->npes; ++i) {
+    for (int i = 0; i < host_state->npes; ++i) {
         SHM_LOG_INFO("alloc_size[pe " << i << "]=" << all_size[i]);
     }
 
@@ -578,7 +643,7 @@ int aclshmemi_init_backend::is_alloc_size_symmetric(size_t size)
         size_t bad_val = *it;
 
         SHM_LOG_ERROR("Asymmetric alloc size detected, ref(pe0) = " << ref << ", first detected bad(pe" << bad_pe << ")= "  
-                                        << bad_val << ", cur(pe" << host_state_->mype << ")= " << all_size[host_state_->mype]);
+                                        << bad_val << ", cur(pe" << host_state->mype << ")= " << all_size[host_state->mype]);
         return ACLSHMEM_INVALID_PARAM;
     }
     return ACLSHMEM_SUCCESS;
