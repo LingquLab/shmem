@@ -112,10 +112,7 @@ int32_t config_store_bootstrap_set_tls_key(
 
 static int config_store_bootstrap_finalize(aclshmemi_bootstrap_handle_t *handle) {
     std::lock_guard<std::mutex> lock(g_store_mutex);
-
-    // Get Bootstrap state
-    auto state = static_cast<ConfigStoreState*>(handle->bootstrap_state);
-    if (!state) return ACLSHMEM_INNER_ERROR;
+    g_store_ref--;
 
     if (!handle) {
         return ACLSHMEM_SUCCESS;
@@ -126,8 +123,12 @@ static int config_store_bootstrap_finalize(aclshmemi_bootstrap_handle_t *handle)
         handle->pre_init_ops = nullptr;
     }
 
+    // Get Bootstrap state
+    auto state = static_cast<ConfigStoreState*>(handle->bootstrap_state);
+    if (!state) return ACLSHMEM_INNER_ERROR;
+
+    // DestroyStore will destroy global resource, only do this when all stores are finalized.
     if (state->store_ != nullptr) {
-        g_store_ref--;
         if (g_store_ref == 0) {
             shm::store::StoreFactory::DestroyStore();
             SHM_LOG_INFO("Global Store Destroyed. ");
@@ -202,7 +203,6 @@ static int config_store_bootstrap_barrier(aclshmemi_bootstrap_handle_t *handle) 
 
 int32_t init_config_store(aclshmemi_bootstrap_handle_t* handle)
 {
-    std::lock_guard<std::mutex> lock(g_store_mutex);
     // Get Bootstrap state
     auto state = static_cast<ConfigStoreState*>(handle->bootstrap_state);
     if (!state) return ACLSHMEM_INNER_ERROR;
@@ -239,6 +239,9 @@ int32_t init_group_engine(aclshmemi_bootstrap_handle_t* handle)
 
 int aclshmemi_bootstrap_plugin_init(void* comm, aclshmemi_bootstrap_handle_t* handle)
 {
+    std::lock_guard<std::mutex> lock(g_store_mutex);
+    g_store_ref++;
+
     int status = ACLSHMEM_SUCCESS;
     if (handle == nullptr) {
         SHM_LOG_ERROR(" aclshmemi_bootstrap_plugin_init: invalid arguments (nullptr)");
@@ -251,11 +254,6 @@ int aclshmemi_bootstrap_plugin_init(void* comm, aclshmemi_bootstrap_handle_t* ha
         return ACLSHMEM_BOOTSTRAP_ERROR;
     }
     handle->bootstrap_state = static_cast<void *>(state);
-
-    {
-        std::lock_guard<std::mutex> lock(g_store_mutex);
-        g_store_ref++;
-    }
 
     /* If we don't get ip_port, now get it from uid. */
     std::string ipPort;

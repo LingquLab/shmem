@@ -80,9 +80,10 @@ std::shared_ptr<memory_manager> aclshmemi_host_memory_manager = nullptr;
 static int g_init_manager_count = 0;
 aclshmemi_init_backend* init_manager = nullptr;
 
-// Context Need Resources
+// Protect instance context access
 static std::mutex g_aclshmem_ctx_mutex;
 
+// Instance context used to store global_resources
 struct aclshmem_context
 {
     uint64_t instance_id = 0;
@@ -237,7 +238,7 @@ int32_t aclshmemi_signal_init()
     return ACLSHMEM_SUCCESS;
 }
 
-int32_t aclshmem_instance_port_selection(aclshmemx_init_attr_t *attributes)
+int32_t aclshmemi_instance_port_selection(aclshmemx_init_attr_t *attributes)
 {
     // 1. Get Port Range From Environment
     const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
@@ -319,7 +320,7 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
 
     // aclshmem_instance port selection, if init with uid, skip
     if (attributes->ip_port[0] != '\0' || attributes->comm_args == nullptr) {
-        ACLSHMEM_CHECK_RET(aclshmem_instance_port_selection(attributes));
+        ACLSHMEM_CHECK_RET(aclshmemi_instance_port_selection(attributes));
     }
 
     // Create aclshmem_instance_ctx
@@ -343,7 +344,7 @@ int aclshmemi_instance_ctx_destroy(uint64_t instance_id)
     // if destory an active context
     if (instance_id == g_instance_ctx->id) {
         // Set active context to Instance 0
-        aclshmem_instance_ctx_set(0);
+        aclshmemx_instance_ctx_set_impl(0);
     }
 
     // Release Resource
@@ -366,13 +367,20 @@ int aclshmemi_instance_ctx_destroy(uint64_t instance_id)
     return ACLSHMEM_SUCCESS;
 }
 
-aclshmem_instance_ctx* aclshmem_instance_ctx_get()
+aclshmem_instance_ctx* aclshmemx_instance_ctx_get()
 {
     std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
     return g_instance_ctx;
 }
 
-int aclshmem_instance_ctx_set(uint64_t instance_id)
+int aclshmemx_instance_ctx_set(uint64_t instance_id)
+{
+    std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
+    return aclshmemx_instance_ctx_set_impl(instance_id);
+}
+
+// Inner Context set Interface, No Lock.
+int aclshmemx_instance_ctx_set_impl(uint64_t instance_id)
 {
     if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
         aclshmem_instance_ctx *new_ctx = aclshmem_ctx_domain[instance_id];
@@ -398,7 +406,7 @@ int aclshmem_instance_ctx_set(uint64_t instance_id)
             
         return ACLSHMEM_SUCCESS;
     }
-    SHM_LOG_ERROR("aclshmem_instance_ctx_set failed ! Can't find instance " << instance_id << " !");
+    SHM_LOG_ERROR("Context Set failed ! Can't find instance " << instance_id << " !");
     return ACLSHMEM_INNER_ERROR;
 }
 
@@ -410,7 +418,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
 
     // Multi-instance create ctx
     ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_create(attributes));
-    ACLSHMEM_CHECK_RET(aclshmem_instance_ctx_set(id));
+    ACLSHMEM_CHECK_RET(aclshmemx_instance_ctx_set_impl(id));
 
     // config init
     SHM_ASSERT_RETURN(attributes != nullptr, ACLSHMEM_INVALID_PARAM);
@@ -461,7 +469,7 @@ int32_t aclshmem_finalize(uint64_t instance_id)
 {
     std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
     // When aclshmem_finalize, first set context; otherwise,we will finalize unknown instance
-    aclshmem_instance_ctx_set(instance_id);
+    aclshmemx_instance_ctx_set_impl(instance_id);
 
     SHM_LOG_INFO("The instance : " << instance_id <<  ", The pe: " << aclshmem_my_pe() << " begins to finalize.");
     // shmem submodules finalize

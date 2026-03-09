@@ -29,5 +29,6 @@ int32_t aclshmemi_control_barrier_all();
 int32_t is_alloc_size_symmetric(size_t size);
 
 int32_t update_device_state(void);
+int32_t aclshmemx_instance_ctx_set_impl(uint64_t instance_id);
 
 #endif  // ACLSHMEMI_INIT_H
