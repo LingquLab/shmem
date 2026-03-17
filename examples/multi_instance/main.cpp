@@ -35,6 +35,7 @@ int g_npus = 8;
 const char *ipport = "tcp://127.0.0.1:8998";
 int f_pe = 0;
 int f_npu = 0;
+int device_id = 0;
 
 constexpr int64_t SYNC_FLAG_INTERVAL = 16;
 constexpr int64_t GVA_BUFF_MAX_SIZE = 100 * 1024 * 1024;
@@ -164,14 +165,14 @@ int group_all_gather(uint64_t instance_id)
     return status;
 }
 
-int aclshmem_instance_create_test(int device_id, aclshmemx_init_attr_t &attr, std::vector<int> &dev_list)
+int aclshmem_instance_create_test(int pe_id, aclshmemx_init_attr_t &attr, std::vector<int> &dev_list)
 {
     int status = 0;
-    if (std::find(dev_list.begin(), dev_list.end(), device_id) != dev_list.end()) {
+    if (std::find(dev_list.begin(), dev_list.end(), pe_id) != dev_list.end()) {
         uint64_t local_mem_size = 1024UL * 1024UL * 1024;
         ipport = "tcp://127.0.0.1:0"; // port must be 0 in default mode
 
-        int local_pe_id = std::distance(dev_list.begin(), std::find(dev_list.begin(), dev_list.end(), device_id));
+        int local_pe_id = std::distance(dev_list.begin(), std::find(dev_list.begin(), dev_list.end(), pe_id));
         status = test_set_attr(local_pe_id, dev_list.size(), local_mem_size, ipport, default_flag_uid, &attr);
 
         // multi_instance default mode need comm_args is nullptr
@@ -208,9 +209,10 @@ int main(int argc, char *argv[])
     int n_pes = atoi(argv[INDEX1]);
     int pe_id = atoi(argv[INDEX2]);
     ipport = argv[INDEX3];
+    f_npu  = atoi(argv[INDEX4]);
 
     // Acl && Shmem init
-    int32_t device_id = pe_id % g_npus + f_npu;
+    device_id = pe_id % g_npus + f_npu;
     status = aclInit(nullptr);
     status = aclrtSetDevice(device_id);
 
@@ -218,40 +220,40 @@ int main(int argc, char *argv[])
     aclshmemx_init_attr_t inst1_attr;
     inst1_attr.instance_id = 1;
     std::vector<int> inst1_devices = {0, 1, 2, 3};
-    status = aclshmem_instance_create_test(device_id, inst1_attr, inst1_devices);
-    status = aclshmem_instance_destroy_test(device_id, inst1_attr, inst1_devices);
+    status = aclshmem_instance_create_test(pe_id, inst1_attr, inst1_devices);
+    status = aclshmem_instance_destroy_test(pe_id, inst1_attr, inst1_devices);
 
     // ### Instance 2 Init
     aclshmemx_init_attr_t inst2_attr;
     inst2_attr.instance_id = 2;
     std::vector<int> inst2_devices = {0, 3};
-    status = aclshmem_instance_create_test(device_id, inst2_attr, inst2_devices);
+    status = aclshmem_instance_create_test(pe_id, inst2_attr, inst2_devices);
 
     // ### Instance 3 Init And Finalize
     aclshmemx_init_attr_t inst3_attr;
     inst3_attr.instance_id = 3;
     std::vector<int> inst3_devices = {1, 3};
-    status = aclshmem_instance_create_test(device_id, inst3_attr, inst3_devices);
-    status = aclshmem_instance_destroy_test(device_id, inst3_attr, inst3_devices);
+    status = aclshmem_instance_create_test(pe_id, inst3_attr, inst3_devices);
+    status = aclshmem_instance_destroy_test(pe_id, inst3_attr, inst3_devices);
     
     // ### Instance 4 Init
     aclshmemx_init_attr_t inst4_attr;
     inst4_attr.instance_id = 4;
     std::vector<int> inst4_devices = {2, 3};
-    status = aclshmem_instance_create_test(device_id, inst4_attr, inst4_devices);
+    status = aclshmem_instance_create_test(pe_id, inst4_attr, inst4_devices);
 
     // ### Instance 5 Init
     aclshmemx_init_attr_t inst5_attr;
     inst5_attr.instance_id = 5;
     std::vector<int> inst5_devices = {1, 2};
-    status = aclshmem_instance_create_test(device_id, inst5_attr, inst5_devices);
+    status = aclshmem_instance_create_test(pe_id, inst5_attr, inst5_devices);
 
     // ### Instance 2,4,5 Finalize
-    status = aclshmem_instance_destroy_test(device_id, inst2_attr, inst2_devices);
-    status = aclshmem_instance_destroy_test(device_id, inst4_attr, inst4_devices);
-    status = aclshmem_instance_destroy_test(device_id, inst5_attr, inst5_devices);
+    status = aclshmem_instance_destroy_test(pe_id, inst2_attr, inst2_devices);
+    status = aclshmem_instance_destroy_test(pe_id, inst4_attr, inst4_devices);
+    status = aclshmem_instance_destroy_test(pe_id, inst5_attr, inst5_devices);
 
-    status = aclrtResetDevice(device_id);
+    status = aclrtResetDevice(pe_id);
     status = aclFinalize();
     if (status) {
         std::exit(EXIT_FAILURE);

@@ -102,7 +102,7 @@ export MULTI_INSTANCE_PORT_RANGE=1024:2047
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:${ASCEND_HOME_PATH}/lib64:$LD_LIBRARY_PATH
 pids=()
 for (( idx =0; idx < ${GNPU_NUM}; idx = idx + 1 )); do
-    msprof --application="${PROJECT_ROOT}/build/bin/multi_instance $PE_SIZE $idx $IPPORT" --output=${PROJECT_ROOT}/examples/multi_instance/output/ &
+    msprof --application="${PROJECT_ROOT}/build/bin/multi_instance $PE_SIZE $idx $IPPORT $FIRST_NPU" --output=${PROJECT_ROOT}/examples/multi_instance/output/ &
     pid=$!
     pids+=("$pid")
     echo "$pid background process recorded"
