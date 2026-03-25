@@ -34,10 +34,10 @@ ACLSHMEM_DEVICE void aclshmem_instance_ctx_set(uint64_t instance_id)
 
 // Ensure macro MULTI_INSTANCE to be defined
 #define aclshmem_instance_ctx_get(...)  \
-    static_assert(0, "aclshmem_instance_ctx_get() requires macro MULTI_INSTANCE to be defined !");
+    static_assert(0, "aclshmem_instance_ctx_get() requires macro MULTI_INSTANCE to be defined !")
 
 #define aclshmem_instance_ctx_set(...)  \
-    static_assert(0, "aclshmem_instance_ctx_set() requires macro MULTI_INSTANCE to be defined !");
+    static_assert(0, "aclshmem_instance_ctx_set() requires macro MULTI_INSTANCE to be defined !")
 
 #endif  // MULTI_INSTANCE
 

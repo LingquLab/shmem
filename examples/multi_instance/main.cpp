@@ -194,10 +194,10 @@ int aclshmem_instance_create_test(int pe_id, aclshmemx_init_attr_t &attr, std::v
     return status;
 }
 
-int aclshmem_instance_destroy_test(int device_id, aclshmemx_init_attr_t &attr, std::vector<int> &dev_list)
+int aclshmem_instance_destroy_test(int dev_id, aclshmemx_init_attr_t &attr, std::vector<int> &dev_list)
 {
     int status = 0;
-    if (std::find(dev_list.begin(), dev_list.end(), device_id) != dev_list.end()) {
+    if (std::find(dev_list.begin(), dev_list.end(), dev_id) != dev_list.end()) {
         status = aclshmem_finalize(attr.instance_id);
     }
     return status;
