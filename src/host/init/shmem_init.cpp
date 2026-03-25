@@ -246,23 +246,23 @@ int32_t aclshmemi_signal_init()
 int32_t aclshmemi_instance_port_selection(aclshmemx_init_attr_t *attributes)
 {
     // 1. Get Port Range From Environment
-    const char* env_port_range = std::getenv("MULTI_INSTANCE_PORT_RANGE");
+    const char* env_port_range = std::getenv("SHMEM_INSTANCE_PORT_RANGE");
     if (env_port_range == nullptr) {
-        SHM_LOG_ERROR("The environment variable MULTI_INSTANCE_PORT_RANGE is not set.");
+        SHM_LOG_ERROR("The environment variable SHMEM_INSTANCE_PORT_RANGE is not set.");
         return ACLSHMEM_INVALID_VALUE;
     }
 
     std::string env_port_range_str(env_port_range);
     std::size_t env_pos = env_port_range_str.find(':');
     if (env_pos == std::string::npos) {
-        SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE format should be start_port:end_port");
+        SHM_LOG_ERROR("SHMEM_INSTANCE_PORT_RANGE format should be start_port:end_port");
         return ACLSHMEM_INVALID_VALUE;
     }
 
     uint16_t start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, env_pos)));
     uint16_t end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(env_pos + 1, env_port_range_str.size())));
     if (end_port < start_port) {
-        SHM_LOG_ERROR("MULTI_INSTANCE_PORT_RANGE: start_port " << start_port << " exceeds end_port " << end_port);
+        SHM_LOG_ERROR("SHMEM_INSTANCE_PORT_RANGE: start_port " << start_port << " exceeds end_port " << end_port);
         return ACLSHMEM_INVALID_VALUE;
     }
 

@@ -14,8 +14,6 @@
 #include <vector>
 
 #include "shmemi_host_common.h"
-#include "utils/shmemi_logger.h"
-#include "utils/shmemi_host_types.h"
 #include "host/shmem_host_def.h"
 #include "runtime/mem.h"
 

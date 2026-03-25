@@ -105,7 +105,7 @@ aclshmem_finalize(2);
 | Team 上限 | `ACLSHMEM_MAX_TEAMS = 2048` |
 | 非 0 实例 Team 行为 | 初始化时仅保留 world team 槽位；team split/translate/get_config 等返回 `ACLSHMEM_NOT_SUPPORTED` |
 | `ip_port` 最大长度 | `ACLSHMEM_MAX_IP_PORT_LEN = 64`（含结尾 `\0`） |
-| default 多实例端口范围 | 依赖 `MULTI_INSTANCE_PORT_RANGE=start:end` |
+| default 多实例端口范围 | 依赖 `SHMEM_INSTANCE_PORT_RANGE=start:end` |
 | default 端口分配规则 | 输入端口必须是 `0`；实际端口 = `start_port + instance_id` |
 | default 可用实例 ID 范围 | `instance_id <= end_port - start_port`（含边界） |
 
@@ -117,7 +117,7 @@ aclshmem_finalize(2);
 - 算子执行时可以做实例间切换
 
 ### default 多实例模式
-- 必须设置 `MULTI_INSTANCE_PORT_RANGE`，格式 `start:end`
+- 必须设置 `SHMEM_INSTANCE_PORT_RANGE`，格式 `start:end`
 - 初始化属性中的 `ip_port` 端口必须为 `0`（例如 `tcp://127.0.0.1:0`）
 
 ### unique id 模式
@@ -128,8 +128,6 @@ aclshmem_finalize(2);
 - 重复创建同一 `instance_id` 时：实现会告警并返回成功（不会重复创建）。
 - `aclshmem_finalize(instance_id)` 会先切换到目标实例，再执行释放，避免误释放。
 - 实例上下文相关接口路径由互斥锁保护。
-- 当前实现中实例域 `map` 的 key 为 `uint32_t`，建议业务侧将 `instance_id` 控制在 32 位范围内。
-- `docs/api/env_vars_intro.md` 目前未收录 `MULTI_INSTANCE_PORT_RANGE`，请在多实例文档或脚本中显式配置。
 
 ## 与单实例模式对比
 

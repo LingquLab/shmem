@@ -96,8 +96,8 @@ python3 ./utils/data_gen.py $PE_SIZE $TEST_TYPE
 # Kernel test
 rm -rf ./output
 export SHMEM_UID_SESSION_ID=127.0.0.1:8899
-# MULTI_INSTANCE_PORT_RANGE specify the pe0 listen port range in multi-instance scene default mode
-export MULTI_INSTANCE_PORT_RANGE=1024:2047
+# SHMEM_INSTANCE_PORT_RANGE specify the pe0 listen port range in multi-instance scene default mode
+export SHMEM_INSTANCE_PORT_RANGE=1024:2047
 
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:${ASCEND_HOME_PATH}/lib64:$LD_LIBRARY_PATH
 pids=()
