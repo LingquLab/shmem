@@ -111,6 +111,11 @@ aclshmem_finalize(2);
 
 ## 环境变量与运行要求
 
+### Kernel侧使用要求
+- 编译时必须类似 `add_compile_definitions(MULTI_INSTANCE)` 添加 `MULTI_INSTANCE` 编译宏
+- 多实例使用时必须在算子开头使用 `aclshmemx_instance_ctx_set(id)` 来指定当前实例
+- 算子执行时可以做实例间切换
+
 ### default 多实例模式
 - 必须设置 `MULTI_INSTANCE_PORT_RANGE`，格式 `start:end`
 - 初始化属性中的 `ip_port` 端口必须为 `0`（例如 `tcp://127.0.0.1:0`）
@@ -145,4 +150,4 @@ aclshmem_finalize(2);
 
 ---
 
-最后更新：2026-03-24
+最后更新：2026-03-25
