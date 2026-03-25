@@ -101,7 +101,6 @@ int aclshmemi_init_backend::init_device_state()
         elem = it->second;
     }
 
-    int32_t status = ACLSHMEM_SUCCESS;
     int ret = 0;
     // 初始化hybm，分配meta存储空间
     if (hybm_init_count == 0) {

@@ -6,6 +6,7 @@ SHMEM 多实例能力允许**在单个进程内创建多个独立 SHMEM 实例**
 
 - **多通信域共存**：单个进程中多个任务域需要独立 SHMEM 上下文
 - **资源隔离**：不同任务/模块之间隔离 SHMEM 资源，避免相互干扰
+- **弹性扩缩**：不同实例创建/释放互不影响
 - **动态实例管理**：运行时按 `instance_id` 创建/释放实例
 
 ## 核心概念
@@ -63,8 +64,8 @@ aclshmemx_init_attr_t attr;
 attr.my_pe = pe_id;
 attr.n_pes = pe_size;
 attr.local_mem_size = 1024UL * 1024UL * 1024UL;
-std::snprintf(attr.ip_port, ACLSHMEM_MAX_IP_PORT_LEN, "tcp://127.0.0.1:0");
-attr.comm_args = nullptr;   // default mode
+attr.ip_port = "tcp://x.x.x.x:0"        // 预先置为0,后续会分配
+attr.comm_args = nullptr;               // default mode
 attr.instance_id = 2;
 
 int ret = aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &attr);
@@ -93,6 +94,7 @@ uint64_t cur_id = (ctx == nullptr) ? 0 : ctx->id;
 ```cpp
 aclshmem_finalize(2);
 ```
+也可直接参照examples/multi_instance目录
 
 ## 规格与限制（按代码实现）
 
@@ -102,7 +104,6 @@ aclshmem_finalize(2);
 | 默认实例 | `instance_id = 0` |
 | PE 上限 | `ACLSHMEM_MAX_PES = 16384` |
 | 本地内存上限 | `ACLSHMEM_MAX_LOCAL_SIZE = 40GB` |
-| Team 上限 | `ACLSHMEM_MAX_TEAMS = 2048` |
 | 非 0 实例 Team 行为 | 初始化时仅保留 world team 槽位；team split/translate/get_config 等返回 `ACLSHMEM_NOT_SUPPORTED` |
 | `ip_port` 最大长度 | `ACLSHMEM_MAX_IP_PORT_LEN = 64`（含结尾 `\0`） |
 | default 多实例端口范围 | 依赖 `SHMEM_INSTANCE_PORT_RANGE=start:end` |
@@ -118,14 +119,14 @@ aclshmem_finalize(2);
 
 ### default 多实例模式
 - 必须设置 `SHMEM_INSTANCE_PORT_RANGE`，格式 `start:end`
-- 初始化属性中的 `ip_port` 端口必须为 `0`（例如 `tcp://127.0.0.1:0`）
+- 初始化属性中的 `ip_port` 端口必须为 `0`，例如 `(attr.ip_port = "tcp://x.x.x.x:0")`
 
 ### unique id 模式
 - 仍遵循现有 `SHMEM_UID_SESSION_ID` / `SHMEM_UID_SOCK_IFNAME` 规则
 
 ## 注意事项
 
-- 重复创建同一 `instance_id` 时：实现会告警并返回成功（不会重复创建）。
+- 重复创建同一 `instance_id` 时：会有WARN日志提示并立即返回（不会重复创建）。
 - `aclshmem_finalize(instance_id)` 会先切换到目标实例，再执行释放，避免误释放。
 - 实例上下文相关接口路径由互斥锁保护。
 

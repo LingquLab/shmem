@@ -475,7 +475,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
 int32_t aclshmem_finalize(uint64_t instance_id)
 {
     std::lock_guard<std::mutex> lock(g_aclshmem_ctx_mutex);
-    // When aclshmem_finalize, first set context; otherwise,we will finalize unknown instance
+    // When aclshmem_finalize, first set context; otherwise we will finalize unknown instance
     aclshmemx_instance_ctx_set_impl(instance_id);
 
     SHM_LOG_INFO("The instance : " << instance_id <<  ", The pe: " << aclshmem_my_pe() << " begins to finalize.");

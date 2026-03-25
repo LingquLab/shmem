@@ -284,7 +284,7 @@ ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, _
                                         GM_ADDR gva, int elements, int magic, uint64_t instance_id)                             \
     {                                                                                                                           \
         /* Set multi-instance context. */                                                                                       \
-        aclshmem_instance_ctx_set(instance_id);                                                                                 \
+        aclshmemx_instance_ctx_set(instance_id);                                                                                \
                                                                                                                                 \
         if (elements * sizeof(type) < 2097152) {                                                                                \
             all_gather_small_data<type>(                                                                                        \
