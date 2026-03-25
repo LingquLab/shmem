@@ -72,6 +72,9 @@ constexpr int64_t DEFAULT_RDMA_UB_OFFSET = 190 * 1024;
 aclshmem_device_host_state_t g_state = ACLSHMEM_DEVICE_HOST_STATE_INITIALIZER;
 aclshmem_host_state_t g_state_host = {nullptr, DEFAULT_TEVENT, DEFAULT_BLOCK_NUM, 0};
 aclshmem_prof_pe_t g_host_profs;
+
+// bootstrap plugin_hdl
+void *plugin_hdl = nullptr;
 aclshmemi_bootstrap_handle_t g_boot_handle;
 std::shared_ptr<memory_manager> aclshmemi_memory_manager = nullptr;
 std::shared_ptr<memory_manager> aclshmemi_host_memory_manager = nullptr;
@@ -90,6 +93,8 @@ struct aclshmem_context
 
     aclshmem_device_host_state_t state = ACLSHMEM_DEVICE_HOST_STATE_INITIALIZER;
     aclshmem_host_state_t host_state = {nullptr, DEFAULT_TEVENT, DEFAULT_BLOCK_NUM};
+
+    void *bootstrap_plugin_hdl = nullptr;
     aclshmemi_bootstrap_handle_t boot_handle;
 
     std::shared_ptr<memory_manager> dev_mem_manager = nullptr;
@@ -271,7 +276,7 @@ int32_t aclshmemi_instance_port_selection(aclshmemx_init_attr_t *attributes)
     uint16_t port = start_port + static_cast<uint16_t>(instance_id);
 
     // 3. If ip_port is null, return
-    if (attributes->ip_port == nullptr) {
+    if (attributes->ip_port[0] == '\0') {
         SHM_LOG_ERROR("init with my_rank:" << attributes->my_pe << " ip_port is nullptr!");
         return ACLSHMEM_INVALID_VALUE;
     }
@@ -388,18 +393,20 @@ int aclshmemx_instance_ctx_set_impl(uint64_t instance_id)
         aclshmem_context *current_context = aclshmem_resource_domain[g_instance_ctx->id];
 
         // Global_vars write back
-        current_context->state = g_state;
-        current_context->host_state = g_state_host;
-        current_context->boot_handle = g_boot_handle;
-        current_context->dev_mem_manager = aclshmemi_memory_manager;
-        current_context->host_mem_manager = aclshmemi_host_memory_manager;
+        current_context->state                  = g_state;
+        current_context->host_state             = g_state_host;
+        current_context->bootstrap_plugin_hdl   = plugin_hdl;
+        current_context->boot_handle            = g_boot_handle;
+        current_context->dev_mem_manager        = aclshmemi_memory_manager;
+        current_context->host_mem_manager       = aclshmemi_host_memory_manager;
 
         // Set Global_vars by new_context
-        g_state = new_context->state;
-        g_state_host = new_context->host_state;
-        g_boot_handle = new_context->boot_handle;
-        aclshmemi_memory_manager = new_context->dev_mem_manager;
-        aclshmemi_host_memory_manager = new_context->host_mem_manager;
+        g_state                                 = new_context->state;
+        g_state_host                            = new_context->host_state;
+        plugin_hdl                              = new_context->bootstrap_plugin_hdl;
+        g_boot_handle                           = new_context->boot_handle;
+        aclshmemi_memory_manager                = new_context->dev_mem_manager;
+        aclshmemi_host_memory_manager           = new_context->host_mem_manager;
 
         // Set New aclshmem context
         g_instance_ctx = aclshmem_ctx_domain[instance_id];
@@ -472,17 +479,16 @@ int32_t aclshmem_finalize(uint64_t instance_id)
     aclshmemx_instance_ctx_set_impl(instance_id);
 
     SHM_LOG_INFO("The instance : " << instance_id <<  ", The pe: " << aclshmem_my_pe() << " begins to finalize.");
-    // shmem submodules finalize
-    ACLSHMEM_CHECK_RET(aclshmemi_signal_finalize());
-    ACLSHMEM_CHECK_RET(aclshmemi_team_finalize());
     if (init_manager == nullptr) {
         SHM_LOG_INFO("init_manager is null finalize success.");
         g_state.is_aclshmem_initialized = false;
         ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_destroy(instance_id));
         return ACLSHMEM_SUCCESS;
     }
+
     // shmem submodules finalize
     ACLSHMEM_CHECK_RET(aclshmemi_team_finalize());
+    ACLSHMEM_CHECK_RET(aclshmemi_signal_finalize());
     memory_manager_destroy();
     // shmem basic finalize
     ACLSHMEM_CHECK_RET(init_manager->remove_heap());

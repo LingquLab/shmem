@@ -11,6 +11,7 @@
 #define SHMEMI_INIT_BACKEND_H
 
 #include <iostream>
+#include <mutex>
 
 #include "host/shmem_host_def.h"
 #include "host_device/shmem_common_types.h"
@@ -71,6 +72,7 @@ private:
 
     shm::mstx_mem_register_base* mstx_reg_ptr_ = nullptr;
 
+    std::mutex entity_map_mutex_;
     std::map<uint64_t, entity_member*> entity_map_ = {};
 };
 

@@ -19,9 +19,6 @@
 #define BOOTSTRAP_PLUGIN_INIT_FUNC "aclshmemi_bootstrap_plugin_init"
 #define BOOTSTRAP_PLUGIN_PREINIT_FUNC "aclshmemi_bootstrap_plugin_pre_init"
 
-// Count Used to guard Multi instance scenario
-static int g_plugin_hdl_count = 0;
-void *plugin_hdl = nullptr;
 const char *plugin_name = nullptr;
 
 static bool get_current_so_dir(char *dir_buf, size_t buf_len)
@@ -217,8 +214,6 @@ int32_t aclshmemi_bootstrap_init(int flags, aclshmemx_init_attr_t *attr) {
         return ACLSHMEM_INVALID_PARAM;
     }
     aclshmemi_bootstrap_loader();
-    g_plugin_hdl_count++;
-   
     if (!plugin_hdl) {
         SHM_LOG_ERROR("Bootstrap unable to load " << plugin_name
             << ", please ensure the SO file is in the same directory as aclshmem.so.");
@@ -252,8 +247,5 @@ void aclshmemi_bootstrap_finalize() {
     g_boot_handle.finalize(&g_boot_handle);
     g_boot_handle.is_bootstraped = false;
 
-    g_plugin_hdl_count--;
-    if (g_plugin_hdl_count == 0 && plugin_hdl != nullptr) {
-        safe_dlclose(&plugin_hdl);
-    }
+    safe_dlclose(&plugin_hdl);
 }

@@ -18,6 +18,9 @@
 extern aclshmem_device_host_state_t g_state;
 extern aclshmem_host_state_t g_state_host;
 extern aclshmem_prof_pe_t g_host_profs;
+
+// bootstrap plugin_hdl
+extern void *plugin_hdl;
 extern aclshmemi_bootstrap_handle_t g_boot_handle;
 extern std::shared_ptr<memory_manager> aclshmemi_memory_manager;
 extern std::shared_ptr<memory_manager> aclshmemi_host_memory_manager;

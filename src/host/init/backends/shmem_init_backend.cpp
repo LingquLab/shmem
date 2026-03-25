@@ -47,6 +47,7 @@ aclshmemi_init_backend::~aclshmemi_init_backend()
 
 int aclshmemi_init_backend::bind_aclshmem_entity(aclshmemx_init_attr_t *attr, aclshmem_device_host_state_t *state, aclshmemi_bootstrap_handle_t *handle)
 {
+    std::lock_guard<std::mutex> lock(entity_map_mutex_);
     // fetch entity resources
     int instance_id = attr->instance_id;
     entity_member *elem = new entity_member;
@@ -62,6 +63,7 @@ int aclshmemi_init_backend::bind_aclshmem_entity(aclshmemx_init_attr_t *attr, ac
 
 int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
 {
+    std::lock_guard<std::mutex> lock(entity_map_mutex_);
     // fetch entity_member
     auto it = entity_map_.find(instance_id);
     if (it == entity_map_.end() || it->second == nullptr) {
@@ -88,12 +90,16 @@ int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
 int aclshmemi_init_backend::init_device_state()
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     int32_t status = ACLSHMEM_SUCCESS;
     int ret = 0;
@@ -124,15 +130,24 @@ int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
 {
     uint64_t instance_id = g_instance_ctx->id;
     // fetch entity_member
-    auto it = entity_map_.find(instance_id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(instance_id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto attributes = elem->entity_attr;
     auto host_state = elem->entity_host_state;
+    if (attributes == nullptr || host_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "attributes, host_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     // 创建entity
     hybm_options options;
@@ -187,16 +202,25 @@ int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::update_device_state(void* host_ptr, size_t size)
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto hbm_entity = elem->hbm_entity;
     auto host_state = elem->entity_host_state;
     auto device_state = elem->entity_device_state;
+    if (hbm_entity == nullptr || host_state == nullptr || device_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "hbm_entity, host_state, device_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     int32_t ptr_size = host_state->npes * sizeof(void *);
 
@@ -236,12 +260,17 @@ int aclshmemi_init_backend::update_device_state(void* host_ptr, size_t size)
 int aclshmemi_init_backend::finalize_device_state()
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
+
     if (hybm_init_count == 0) {
         SHM_LOG_INFO("shm hybm backend not initialized yet, skip finalize device state.");
         return ACLSHMEM_SUCCESS;
@@ -265,15 +294,24 @@ int aclshmemi_init_backend::reserve_heap(aclshmem_mem_type_t mem_type)
     }
 
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto host_state = elem->entity_host_state;
+    if (entity == nullptr || host_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "entity, host_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     void *gva = nullptr;
     ret = hybm_reserve_mem_space(entity, 0, &gva);
@@ -299,15 +337,24 @@ int aclshmemi_init_backend::reach_info_init(void *&gva)
 {
     uint64_t instance_id = g_instance_ctx->id;
     // fetch entity_member
-    auto it = entity_map_.find(instance_id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(instance_id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto hbm_entity = elem->hbm_entity;
     auto host_state = elem->entity_host_state;
+    if (hbm_entity == nullptr || host_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "hbm_entity, host_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     auto aligned = ALIGN_UP(host_state->heap_size, ACLSHMEM_HEAP_ALIGNMENT_SIZE);
 
@@ -341,12 +388,16 @@ int aclshmemi_init_backend::exchange_slice(aclshmem_mem_type_t mem_type)
 {
     uint64_t instance_id = g_instance_ctx->id;
     // fetch entity_member
-    auto it = entity_map_.find(instance_id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(instance_id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     // export memory
     hybm_exchange_info ex_info;
@@ -356,6 +407,14 @@ int aclshmemi_init_backend::exchange_slice(aclshmem_mem_type_t mem_type)
     auto slice = mem_type == HOST_SIDE ? elem->dram_slice : elem->hbm_slice;
     auto host_state = elem->entity_host_state;
     auto boot_handle = elem->entity_boot_handle;
+
+    // silce is input, don't check
+    if (entity == nullptr || host_state == nullptr || boot_handle == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "entity, host_state, boot_handle. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
+
     auto ret = hybm_export(entity, slice, 0, &ex_info);
     if (ret != 0) {
         SHM_LOG_ERROR("hybm export slice failed, result: " << ret);
@@ -388,17 +447,27 @@ int aclshmemi_init_backend::exchange_entity(aclshmem_mem_type_t mem_type)
 {
     uint64_t instance_id = g_instance_ctx->id;
     // fetch entity_member
-    auto it = entity_map_.find(instance_id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(instance_id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     // export entity
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto host_state = elem->entity_host_state;
     auto boot_handle = elem->entity_boot_handle;
+    if (entity == nullptr || host_state == nullptr || boot_handle == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "entity, host_state, boot_handle. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
+
     hybm_exchange_info ex_info;
     bzero(&ex_info, sizeof(ex_info));
     auto ret = hybm_export(entity, nullptr, 0, &ex_info);
@@ -435,12 +504,16 @@ int aclshmemi_init_backend::exchange_entity(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::setup_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto mType = mem_type == HOST_SIDE ? HYBM_MEM_TYPE_HOST : HYBM_MEM_TYPE_DEVICE;
@@ -448,6 +521,11 @@ int aclshmemi_init_backend::setup_heap(aclshmem_mem_type_t mem_type)
     auto host_state = elem->entity_host_state;
     auto attributes = elem->entity_attr;
     auto device_state = elem->entity_device_state;
+    if (entity == nullptr || host_state == nullptr || attributes == nullptr || device_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "entity, host_state, attributes, device_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     // alloc memory
     auto slice = hybm_alloc_local_memory(entity, mType, host_state->heap_size, 0);
@@ -517,16 +595,25 @@ int aclshmemi_init_backend::setup_heap(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto host_state = elem->entity_host_state;
     auto device_state = elem->entity_device_state;
+    if (entity == nullptr || host_state == nullptr || device_state == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "entity, host_state, device_state. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     if (host_state->p2p_device_heap_base != nullptr) {
         ACLSHMEM_CHECK_RET(aclrtFreeHost(host_state->p2p_device_heap_base));
@@ -570,12 +657,16 @@ int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
 int aclshmemi_init_backend::release_heap(aclshmem_mem_type_t mem_type)
 {
     // fetch entity_member
-    auto it = entity_map_.find(g_instance_ctx->id);
-    if (it == entity_map_.end() || it->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto it = entity_map_.find(g_instance_ctx->id);
+        if (it == entity_map_.end() || it->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = it->second;
     }
-    entity_member *elem = it->second;
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
     auto reserved_mem = mem_type == HOST_SIDE ? elem->dram_gva : elem->hbm_gva;
@@ -583,10 +674,18 @@ int aclshmemi_init_backend::release_heap(aclshmem_mem_type_t mem_type)
         SHM_LOG_DEBUG("entity not create, skip release.");
         return ACLSHMEM_SUCCESS;
     }
-    auto ret = hybm_unreserve_mem_space(entity, 0, reserved_mem);
-    if (ret != 0) {
-        SHM_LOG_INFO("unreserve mem space failed: " << ret);
+
+    // release reserved_mem
+    if (reserved_mem != nullptr) {
+        auto ret = hybm_unreserve_mem_space(entity, 0, reserved_mem);
+        if (ret != 0) {
+            SHM_LOG_INFO("unreserve mem space failed: " << ret);
+        }
+    } else {
+        SHM_LOG_DEBUG("reserved_mem not reserved, skip release.");
     }
+
+    // release entity resource
     hybm_destroy_entity(entity, 0);
     if (mem_type == HOST_SIDE) {
         elem->dram_slice = nullptr;
@@ -609,15 +708,24 @@ int aclshmemi_init_backend::aclshmemi_control_barrier_all()
 int aclshmemi_init_backend::is_alloc_size_symmetric(size_t size)
 {
     // fetch entity_member
-    auto iter = entity_map_.find(g_instance_ctx->id);
-    if (iter == entity_map_.end() || iter->second == nullptr) {
-        SHM_LOG_ERROR("Inner backend find instance context failed !");
-        return ACLSHMEM_INNER_ERROR;
+    entity_member *elem = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(entity_map_mutex_);
+        auto iter = entity_map_.find(g_instance_ctx->id);
+        if (iter == entity_map_.end() || iter->second == nullptr) {
+            SHM_LOG_ERROR("Inner backend find instance context failed !");
+            return ACLSHMEM_INNER_ERROR;
+        }
+        elem = iter->second;
     }
-    entity_member *elem = iter->second;
 
     auto host_state = elem->entity_host_state;
     auto boot_handle = elem->entity_boot_handle;
+    if (host_state == nullptr || boot_handle == nullptr) {
+        SHM_LOG_ERROR("One of entity_member's required fields is null: "
+                      "host_state, boot_handle. Please Check!");
+        return ACLSHMEM_INNER_ERROR;
+    }
 
     std::vector<size_t> all_size(host_state->npes, 0);
 
