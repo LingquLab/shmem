@@ -80,12 +80,10 @@ int uid_multi_instance_create(int pe_id, std::vector<int> &dev_list, uint64_t in
 
     // Create MPI SubGroup
     int color;
-    for (int i = 0; i < dev_list.size(); i++) {
-        if (std::find(dev_list.begin(), dev_list.end(), pe_id) != dev_list.end()) {
-            color = 1;
-        } else {
-            color = MPI_UNDEFINED;  // Won't be in Any SubGroup
-        }
+    if (std::find(dev_list.begin(), dev_list.end(), pe_id) != dev_list.end()) {
+        color = 1;
+    } else {
+        color = MPI_UNDEFINED;  // Won't be in Any SubGroup
     }
 
     MPI_Comm split_comm;

@@ -32,12 +32,11 @@ ACLSHMEM_DEVICE void aclshmemx_instance_ctx_set(uint64_t instance_id)
 
 #else   // no MULTI_INSTANCE
 
-// Ensure macro MULTI_INSTANCE to be defined
-#define aclshmemx_instance_ctx_get(...)  \
-    static_assert(0, "aclshmemx_instance_ctx_get() requires macro MULTI_INSTANCE to be defined !")
+__attribute__((unavailable("requires macro MULTI_INSTANCE to be defined!")))
+ACLSHMEM_DEVICE uint64_t aclshmemx_instance_ctx_get();
 
-#define aclshmemx_instance_ctx_set(...)  \
-    static_assert(0, "aclshmemx_instance_ctx_set() requires macro MULTI_INSTANCE to be defined !")
+__attribute__((unavailable("requires macro MULTI_INSTANCE to be defined!")))
+ACLSHMEM_DEVICE void aclshmemx_instance_ctx_set(uint64_t instance_id);
 
 #endif  // MULTI_INSTANCE
 

@@ -259,8 +259,15 @@ int32_t aclshmemi_instance_port_selection(aclshmemx_init_attr_t *attributes)
         return ACLSHMEM_INVALID_VALUE;
     }
 
-    uint16_t start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, env_pos)));
-    uint16_t end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(env_pos + 1, env_port_range_str.size())));
+    uint16_t start_port;
+    uint16_t end_port;
+    try {
+        start_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(0, env_pos)));
+        end_port = static_cast<uint16_t>(std::stoi(env_port_range_str.substr(env_pos + 1, env_port_range_str.size())));
+    } catch (const std::exception& e) {
+        SHM_LOG_ERROR("Invaild SHMEM_INSTANCE_PORT_RANGE format: " << e.what());
+        return ACLSHMEM_INVALID_VALUE;
+    }
     if (end_port < start_port) {
         SHM_LOG_ERROR("SHMEM_INSTANCE_PORT_RANGE: start_port " << start_port << " exceeds end_port " << end_port);
         return ACLSHMEM_INVALID_VALUE;
@@ -289,7 +296,13 @@ int32_t aclshmemi_instance_port_selection(aclshmemx_init_attr_t *attributes)
         return ACLSHMEM_INVALID_VALUE;
     }
 
-    uint16_t input_port = static_cast<uint16_t>(std::stoi(ip_port_str.substr(pos + 1, ip_port_str.size())));
+    uint16_t input_port;
+    try {
+        input_port = static_cast<uint16_t>(std::stoi(ip_port_str.substr(pos + 1, ip_port_str.size())));
+    } catch (const std::exception& e) {
+        SHM_LOG_ERROR("Invaild ip_port format: " << e.what());
+        return ACLSHMEM_INVALID_VALUE;
+    }
     if (input_port != 0) {
         SHM_LOG_ERROR("input_port must be 0 in default mode, but input_port is " << input_port);
         return ACLSHMEM_INVALID_VALUE;
@@ -318,7 +331,8 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
     }
 
     // Check if Repeat
-    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end()) {
+    if (aclshmem_ctx_domain.find(instance_id) != aclshmem_ctx_domain.end() || 
+        aclshmem_resource_domain.find(instance_id) != aclshmem_resource_domain.end()) {
         SHM_LOG_WARN("Instance " << instance_id << " already exists ! Please don't repeat create !");
         return ACLSHMEM_SUCCESS;
     }
@@ -330,9 +344,17 @@ int aclshmemi_instance_ctx_create(aclshmemx_init_attr_t *attributes)
 
     // Create aclshmem_instance_ctx
     aclshmem_instance_ctx *aclshmem_ctx = new aclshmem_instance_ctx{attributes->instance_id, nullptr};
+    if (aclshmem_ctx == nullptr) {
+        SHM_LOG_ERROR("Failed to allocate memory for aclshmem_instance_ctx.");
+        return ACLSHMEM_INNER_ERROR;
+    }
     aclshmem_ctx_domain[attributes->instance_id] = aclshmem_ctx;
 
     aclshmem_context *aclshmem_resource_ctx = new aclshmem_context(attributes->instance_id);
+    if (aclshmem_resource_ctx == nullptr) {
+        SHM_LOG_ERROR("Failed to allocate memory for aclshmem_context.");
+        return ACLSHMEM_INNER_ERROR;
+    }
     aclshmem_resource_domain[attributes->instance_id] = aclshmem_resource_ctx;
 
     SHM_LOG_WARN("PE: " << attributes->my_pe << " USING SHMEM Multi-Instance Mode ! Now Ctx set to Instance " << instance_id << " !");

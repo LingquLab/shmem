@@ -54,6 +54,11 @@ int aclshmemi_init_backend::bind_aclshmem_entity(aclshmemx_init_attr_t *attr, ac
     elem->entity_attr = attr;
     elem->entity_host_state = state;
     elem->entity_device_state = (aclshmem_device_host_state_t *)std::calloc(1, sizeof(aclshmem_device_host_state_t));
+    if (elem->entity_device_state == nullptr) {
+        SHM_LOG_ERROR("Failed to allocate memory for entity_device_state.");
+        delete elem;
+        return ACLSHMEM_INNER_ERROR;
+    }
     elem->entity_boot_handle = handle;
 
     entity_map_[instance_id] = elem;
@@ -77,12 +82,8 @@ int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
         elem->entity_device_state = nullptr;
     }
 
-    if (elem != nullptr) {
-        delete elem;
-        elem = nullptr;
-    }
-
-    entity_map_.erase(instance_id);
+    entity_map_.erase(it);
+    delete elem;
 
     return ACLSHMEM_SUCCESS;
 }
