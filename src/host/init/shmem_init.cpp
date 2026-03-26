@@ -455,7 +455,6 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(aclshmemx_set_log_level(aclshmem_log::ERROR_LEVEL));
     ACLSHMEM_CHECK_RET(check_attr(attributes), "An error occurred while checking the initialization attributes. Please check the initialization parameters.");
     ACLSHMEM_CHECK_RET(version_compatible(), "ACLSHMEM Version mismatch.");
-
     // init bootstrap
     ACLSHMEM_CHECK_RET(aclshmemi_bootstrap_init(bootstrap_flags, attributes));
     ACLSHMEM_CHECK_RET(aclshmemi_state_init_attr(attributes));
@@ -474,7 +473,7 @@ int32_t aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_ini
     ACLSHMEM_CHECK_RET(init_manager->reserve_heap());
     ACLSHMEM_CHECK_RET(init_manager->setup_heap());
 
-    // aclshmem_entity submodules init
+    // shmem submodules init
     ACLSHMEM_CHECK_RET(memory_manager_initialize(g_state.heap_base, g_state.heap_size));
 
 #ifdef HAS_ACLRT_MEM_FABRIC_HANDLE
@@ -507,7 +506,6 @@ int32_t aclshmem_finalize(uint64_t instance_id)
         ACLSHMEM_CHECK_RET(aclshmemi_instance_ctx_destroy(instance_id));
         return ACLSHMEM_SUCCESS;
     }
-
     // shmem submodules finalize
     ACLSHMEM_CHECK_RET(aclshmemi_team_finalize());
     ACLSHMEM_CHECK_RET(aclshmemi_signal_finalize());
@@ -524,7 +522,6 @@ int32_t aclshmem_finalize(uint64_t instance_id)
     }
 #endif
     ACLSHMEM_CHECK_RET(init_manager->release_aclshmem_entity(instance_id));
-    // bootstrap finalize
     if (g_state_host.default_stream != nullptr) {
         ACLSHMEM_CHECK_RET(aclrtSynchronizeStream(g_state_host.default_stream));
         ACLSHMEM_CHECK_RET(aclrtDestroyStream(g_state_host.default_stream));

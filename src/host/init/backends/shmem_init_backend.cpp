@@ -33,7 +33,6 @@ aclshmemi_init_backend::aclshmemi_init_backend()
     if (mstx_reg_ptr_ == nullptr) {
         SHM_LOG_ERROR("create mstx_reg_ptr_ returned nullptr!");
     }
-    g_state.is_aclshmem_created = true;
 }
 
 aclshmemi_init_backend::~aclshmemi_init_backend()
@@ -42,7 +41,6 @@ aclshmemi_init_backend::~aclshmemi_init_backend()
         delete mstx_reg_ptr_;
         mstx_reg_ptr_ = nullptr;
     }
-    g_state.is_aclshmem_created = false;
 }
 
 int aclshmemi_init_backend::bind_aclshmem_entity(aclshmemx_init_attr_t *attr, aclshmem_device_host_state_t *state, aclshmemi_bootstrap_handle_t *handle)
@@ -76,6 +74,10 @@ int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
         return ACLSHMEM_INNER_ERROR;
     }
     entity_member *elem = it->second;
+
+    if (elem->entity_host_state != nullptr) {
+        elem->entity_host_state->is_aclshmem_created = false;
+    }
 
     if (elem->entity_device_state != nullptr) {
         std::free(elem->entity_device_state);

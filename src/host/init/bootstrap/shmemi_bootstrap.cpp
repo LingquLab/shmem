@@ -246,6 +246,5 @@ void aclshmemi_bootstrap_finalize() {
     }
     g_boot_handle.finalize(&g_boot_handle);
     g_boot_handle.is_bootstraped = false;
-
     safe_dlclose(&plugin_hdl);
 }
