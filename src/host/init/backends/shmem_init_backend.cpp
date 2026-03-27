@@ -379,9 +379,9 @@ int aclshmemi_init_backend::reach_info_init(void *&gva)
             host_state->topo_list[i] |= ACLSHMEM_TRANSPORT_SDMA;
         }
         if (reaches_types & HYBM_DOP_TYPE_DEVICE_UDMA) {
-            host_state_->topo_list[i] |= ACLSHMEM_TRANSPORT_UDMA;
+            host_state->topo_list[i] |= ACLSHMEM_TRANSPORT_UDMA;
         }
-        host_state_->sdma_device_heap_base[i] = nullptr;
+        host_state->sdma_device_heap_base[i] = nullptr;
     }
     return ACLSHMEM_SUCCESS;
 }
@@ -609,11 +609,16 @@ int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
     }
 
     auto entity = mem_type == HOST_SIDE ? elem->dram_entity : elem->hbm_entity;
+    if (entity == nullptr) {
+        SHM_LOG_DEBUG("entity not create, skip unmap.");
+        return ACLSHMEM_SUCCESS;
+    }
+
     auto host_state = elem->entity_host_state;
     auto device_state = elem->entity_device_state;
-    if (entity == nullptr || host_state == nullptr || device_state == nullptr) {
+    if (host_state == nullptr || device_state == nullptr) {
         SHM_LOG_ERROR("One of entity_member's required fields is null: "
-                      "entity, host_state, device_state. Please Check!");
+                      "host_state, device_state. Please Check!");
         return ACLSHMEM_INNER_ERROR;
     }
 
@@ -648,10 +653,6 @@ int aclshmemi_init_backend::remove_heap(aclshmem_mem_type_t mem_type)
         host_state->sdma_host_heap_base = nullptr;
     }
 
-    if (entity == nullptr) {
-        SHM_LOG_DEBUG("entity not create, skip unmap.");
-        return ACLSHMEM_SUCCESS;
-    }
     hybm_unmap(entity, 0);
     return ACLSHMEM_SUCCESS;
 }
