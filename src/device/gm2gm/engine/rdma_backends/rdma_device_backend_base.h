@@ -30,9 +30,9 @@
  *      - aclshmemi_roce_read
  * =====================================================================================================
  *  Internal call chain (base -> backend-specialized):
- *      aclshmemi_roce_post_send<B, Opcode>()                   // compile-time dispatched entry
+ *      aclshmemi_roce_post_send<B, OP_CODE>()                  // compile-time dispatched entry
  *          -> aclshmemi_roce_post_send_read_write()            // shared post-send helper for READ/WRITE
- *              -> aclshmemi_roce_fill_wqe<B, Opcode>()         // compile-time dispatched fill_wqe
+ *              -> aclshmemi_roce_fill_wqe<B, OP_CODE>()        // compile-time dispatched fill_wqe
  *                  -> aclshmemi_rdma_fill_wqe_write_read()     // shared fill_wqe helper for READ/WRITE
  *          -> aclshmemi_roce_ring_sq_doorbell<B>()             // backend-dispatched doorbell 
  * =====================================================================================================
@@ -42,7 +42,7 @@
  * @brief Fill WQE for RDMA operation
  *
  * @tparam B                     RDMA Backend type
- * @tparam Opcode                rdma opcode in AclShmemRdmaOpcode enum class
+ * @tparam OP_CODE               rdma opcode in AclShmemRdmaOpcode enum class
  * @param dst                    [in] Remote GM memory address to access
  * @param src                    [in] Local GM memory address to access
  * @param pe                     [in] PE number of the remote PE.
@@ -56,7 +56,7 @@
  * @param ACLSHMEMmemInfoTable   [in] Memory info table GM address
  * @return uint32_t              [out] total size of WQE in bytes
  */
-template<AclShmemRdmaBackend B, AclShmemRdmaOpcode Opcode>
+template<AclShmemRdmaBackend B, AclShmemRdmaOpcode OP_CODE>
 ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe(__gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe,
                                                  uint32_t qpIdx, uint64_t messageLen,
                                                  AscendC::LocalTensor<uint64_t>& ubLocal64,
@@ -85,7 +85,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell(AscendC::LocalTensor<uint64
  * without using switch, resulting in higher performance.
  *
  * @tparam B                     RDMA Backend type
- * @tparam Opcode                rdma opcode in AclShmemRdmaOpcode enum class
+ * @tparam OP_CODE               rdma opcode in AclShmemRdmaOpcode enum class
  * @param dst                    [in] address in remote HBM
  * @param src                    [in] address in local HBM
  * @param pe                     [in] PE number of the remote PE.
@@ -95,7 +95,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell(AscendC::LocalTensor<uint64
  * @param ubLocal32              [in] temporary UB local tensor of uint32_t used as workspace
  * @param sync_id                [in] ID used to Sync S\MTE3 Event.
  */
-template<AclShmemRdmaBackend B, AclShmemRdmaOpcode Opcode>
+template<AclShmemRdmaBackend B, AclShmemRdmaOpcode OP_CODE>
 ACLSHMEM_DEVICE void aclshmemi_roce_post_send(__gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe,
                                               uint32_t qpIdx, uint64_t messageLen,
                                               AscendC::LocalTensor<uint64_t>& ubLocal64,

@@ -135,7 +135,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell<AclShmemRdmaBackend::inDie>
 }
 
 // Shard Helper: Post-Send orchestration for RDMA WRITE/READ
-template<AclShmemRdmaOpcode Opcode>
+template<AclShmemRdmaOpcode OP_CODE>
 ACLSHMEM_DEVICE void aclshmemi_roce_post_send_read_write(
     __gm__ uint8_t* dst, __gm__ uint8_t* src,
     uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
@@ -166,12 +166,12 @@ ACLSHMEM_DEVICE void aclshmemi_roce_post_send_read_write(
     __gm__ uint8_t* wqeAddr = (__gm__ uint8_t*)(sqBaseAddr + wqeSize * (curHead % depth));
 
     // Write WQE to HBM
-    wqeTotalSize = aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, Opcode>(dst, src, 
+    wqeTotalSize = aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, OP_CODE>(dst, src, 
         pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id, wqeAddr, curHead, ACLSHMEMmemInfoTable);
 
 #ifdef ENABLE_ASCENDC_DUMP
     if (wqeTotalSize == 0) {
-        AscendC::PRINTF("Invalid Opcode %u for backend %u\n", (uint32_t)Opcode, (uint32_t)AclShmemRdmaBackend::inDie);
+        AscendC::PRINTF("Invalid Opcode %u for backend %u\n", (uint32_t)OP_CODE, (uint32_t)AclShmemRdmaBackend::inDie);
     }
 #endif // ENABLE_ASCENDC_DUMP
 
