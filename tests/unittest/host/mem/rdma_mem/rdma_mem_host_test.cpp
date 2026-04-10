@@ -27,7 +27,9 @@ extern void test_rdma_get_low_level(uint32_t block_dim, void* stream, uint8_t* g
 extern void test_rdma_put_high_level(uint32_t block_dim, void* stream, uint8_t* gva, uint64_t config);
 extern void test_rdma_get_high_level(uint32_t block_dim, void* stream, uint8_t* gva, uint64_t config);
 
+namespace {
 constexpr int TIMEOUT = 30;
+}
 
 static void test_rdma_put_get(aclrtStream stream, uint8_t *gva, uint32_t rank_id, uint32_t rank_size)
 {

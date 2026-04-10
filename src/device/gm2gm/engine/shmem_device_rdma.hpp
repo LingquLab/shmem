@@ -15,15 +15,16 @@
 #include "shmemi_device_rdma.h"
 #include "rdma_backends/rdma_device_backend_base.h"
 
+// Decide Current RDMA Backend
 #if defined(RDMA_VENDOR_1825)
     #include "rdma_backends/rdma_device_backend_1825.hpp"
-    #define kRDMABackend (AclShmemRdmaBackend::x1825)
+    #define K_RDMA_BACKEND (AclShmemRdmaBackend::x1825)
 #elif defined(RDMA_VENDOR_XSCALE)
     #include "rdma_backends/rdma_device_backend_xScale.hpp"
-    #define kRDMABackend (AclShmemRdmaBackend::xScale)
+    #define K_RDMA_BACKEND (AclShmemRdmaBackend::xScale)
 #else
     #include "rdma_backends/rdma_device_backend_inDie.hpp"
-    #define kRDMABackend (AclShmemRdmaBackend::inDie)
+    #define K_RDMA_BACKEND (AclShmemRdmaBackend::inDie)
 #endif
 
 ACLSHMEM_DEVICE __gm__ ACLSHMEMRDMAInfo* aclshmemi_qp_info_fetch()
@@ -37,7 +38,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* dst, __gm__ T* src, uint32_t
                                           uint64_t messageLen, AscendC::LocalTensor<uint64_t> ubLocal64,
                                           AscendC::LocalTensor<uint32_t> ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_write<T, kRDMABackend>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_write<T, K_RDMA_BACKEND>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 template<typename T>
@@ -45,7 +46,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* dst, __gm__ T* src, uint32_t 
                                          uint64_t messageLen, AscendC::LocalTensor<uint64_t> ubLocal64,
                                          AscendC::LocalTensor<uint32_t> ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_read<T, kRDMABackend>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_read<T, K_RDMA_BACKEND>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 ACLSHMEM_DEVICE void aclshmemi_roce_quiet(uint32_t pe, uint32_t qpIdx, AscendC::LocalTensor<uint64_t> ubLocal64,
@@ -59,7 +60,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_quiet(uint32_t pe, uint32_t qpIdx, AscendC::
     auto curHardwareHeadAddr = qpCtxEntry->headAddr;
     dcci_cachelines((__gm__ uint8_t*)curHardwareHeadAddr, 8);
     uint32_t curHead = *(__gm__ uint32_t*)(curHardwareHeadAddr);
-    aclshmemi_roce_poll_cq<kRDMABackend>(pe, qpIdx, curHead, ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_poll_cq<K_RDMA_BACKEND>(pe, qpIdx, curHead, ubLocal64, ubLocal32, sync_id);
 }
 
 ACLSHMEM_DEVICE __gm__ void* aclshmem_roce_ptr(__gm__ void* ptr, int pe)
@@ -237,7 +238,7 @@ ACLSHMEM_DEVICE void aclshmemx_roce_quiet(uint32_t pe, __ubuf__ T* buf, uint32_t
         auto curHardwareHeadAddr = qpCtxEntry->headAddr;
         dcci_cachelines((__gm__ uint8_t*)curHardwareHeadAddr, 8);
         uint32_t curHead = *(__gm__ uint32_t*)(curHardwareHeadAddr);
-        aclshmemi_roce_poll_cq<kRDMABackend>(pe, qpIdx, curHead, ub_tensor_64, ub_tensor_32, sync_id);
+        aclshmemi_roce_poll_cq<K_RDMA_BACKEND>(pe, qpIdx, curHead, ub_tensor_64, ub_tensor_32, sync_id);
     }
 }
 
