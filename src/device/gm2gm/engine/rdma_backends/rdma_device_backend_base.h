@@ -137,8 +137,8 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_poll_cq(uint32_t pe, uint32_t qpIdx, uin
  * @brief Asynchronous RDMA Write function.
  *
  * @tparam B                     RDMA Backend type
- * @param destDmaAddr            [in] destination address in remote HBM
- * @param srcDmaAddr             [in] source address in local HBM
+ * @param dst                    [in] destination address in remote HBM
+ * @param src                    [in] source address in local HBM
  * @param pe                     [in] PE number of the remote PE.
  * @param qpIdx                  [in] QP index in multi-QP scenario (default 0 for single QP)
  * @param messageLen             [in] message length in Bytes
@@ -147,21 +147,21 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_poll_cq(uint32_t pe, uint32_t qpIdx, uin
  * @param sync_id                [in] ID used to Sync S\\MTE3 Event.
  */
 template<typename T, AclShmemRdmaBackend B>
-ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, 
+ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* dst, __gm__ T* src, 
                                           uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
                                           AscendC::LocalTensor<uint64_t>& ubLocal64,
                                           AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
     aclshmemi_roce_post_send<B, AclShmemRdmaOpcode::OP_RDMA_WRITE>(
-        destDmaAddr, srcDmaAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+        dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 /**
  * @brief Asynchronous RDMA READ function.
  *
  * @tparam B                     RDMA Backend type
- * @param destDmaAddr            [in] destination address in local HBM
- * @param srcDmaAddr             [in] source address in remote HBM
+ * @param dst                    [in] destination address in local HBM
+ * @param src                    [in] source address in remote HBM
  * @param pe                     [in] PE number of the remote PE.
  * @param qpIdx                  [in] QP index in multi-QP scenario (default 0 for single QP)
  * @param messageLen             [in] message length in Bytes
@@ -170,14 +170,14 @@ ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* destDmaAddr, __gm__ T* srcDm
  * @param sync_id                [in] ID used to Sync S\\MTE3 Event.
  */
 template<typename T, AclShmemRdmaBackend B>
-ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* destDmaAddr, __gm__ T* srcDmaAddr,
+ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* dst, __gm__ T* src,
                                          uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
                                          AscendC::LocalTensor<uint64_t>& ubLocal64,
                                          AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
-    // READ semantics require swapping the positions of destDmaAddr and srcDmaAddr here
+    // READ semantics require swapping the positions of dst and src here
     aclshmemi_roce_post_send<B, AclShmemRdmaOpcode::OP_RDMA_READ>(
-        srcDmaAddr, destDmaAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+        src, dst, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 #endif  // RDMA_DEVICE_BACKEND_BASE_H

@@ -33,21 +33,19 @@ ACLSHMEM_DEVICE __gm__ ACLSHMEMRDMAInfo* aclshmemi_qp_info_fetch()
 }
 
 template<typename T>
-ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx,
+ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* dst, __gm__ T* src, uint32_t pe, uint32_t qpIdx,
                                           uint64_t messageLen, AscendC::LocalTensor<uint64_t> ubLocal64,
                                           AscendC::LocalTensor<uint32_t> ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_write<T, kRDMABackend>(destDmaAddr, srcDmaAddr, pe, qpIdx, messageLen,
-                                                            ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_write<T, kRDMABackend>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 template<typename T>
-ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx,
+ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* dst, __gm__ T* src, uint32_t pe, uint32_t qpIdx,
                                          uint64_t messageLen, AscendC::LocalTensor<uint64_t> ubLocal64,
                                          AscendC::LocalTensor<uint32_t> ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_read<T, kRDMABackend>(destDmaAddr, srcDmaAddr, pe, qpIdx, messageLen,
-                                                    ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_read<T, kRDMABackend>(dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 ACLSHMEM_DEVICE void aclshmemi_roce_quiet(uint32_t pe, uint32_t qpIdx, AscendC::LocalTensor<uint64_t> ubLocal64,

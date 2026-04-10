@@ -12,10 +12,44 @@
 
 #include "rdma_device_backend_base.h"
 
+// vendor-specfic header
+struct ACLSHMEMwqeCtx {
+    uint32_t byte4;
+    uint32_t msgLen;
+    uint32_t immtdata;
+    uint32_t byte16;
+    uint32_t byte20;
+    uint32_t rkey;
+    uint64_t va;
+};
+
+struct ACLSHMEMsegCtx {
+    uint32_t len;
+    uint32_t lkey;
+    uint64_t addr;
+};
+
+struct ACLSHMEMcqeCtx {
+    uint32_t byte4;
+    uint32_t immtdata;
+    uint32_t byte12;
+    uint32_t byte16;
+    uint32_t byteCnt;
+    uint32_t smac;
+    uint32_t byte28;
+    uint32_t byte32;
+};
+
+enum class AclShmemRdmaInDieOpcode : uint32_t {
+    OP_RDMA_WRITE = 3,
+    OP_RDMA_WRITE_WITH_IMM,
+    OP_RDMA_READ
+};
+
 // Shard Helper: WQE file for RDMA WRITE/READ, Returns the final size of WQE
 ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe_write_read(
     __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint64_t messageLen,
-    __gm__ uint8_t* wqeAddr, uint32_t curHead, AclShmemRdmaOpcode opcode, uint64_t ACLSHMEMmemInfoTable)
+    __gm__ uint8_t* wqeAddr, uint32_t curHead, AclShmemRdmaInDieOpcode opcode, uint64_t ACLSHMEMmemInfoTable)
 {
     constexpr uint32_t shift = 13;
     // Write WQE to HBM
@@ -43,6 +77,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe_write_read(
     return sizeof(ACLSHMEMwqeCtx) + sizeof(ACLSHMEMsegCtx);
 }
 
+// Note: Here Map public AclShmemRdmaOpcode to vendor-specific Opcode here
 template<>
 ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_WRITE>(
     __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint32_t qpIdx,
@@ -50,9 +85,10 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, Acl
     uint32_t sync_id, __gm__ uint8_t* wqeAddr, uint32_t curHead, uint64_t ACLSHMEMmemInfoTable)
 {
     return aclshmemi_roce_fill_wqe_write_read(
-        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaOpcode::OP_RDMA_WRITE, ACLSHMEMmemInfoTable);
+        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaInDieOpcode::OP_RDMA_WRITE, ACLSHMEMmemInfoTable);
 }
 
+// Note: Here Map public AclShmemRdmaOpcode to vendor-specific Opcode here
 template<>
 ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_READ>(
     __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint32_t qpIdx,
@@ -60,7 +96,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, Acl
     uint32_t sync_id, __gm__ uint8_t* wqeAddr, uint32_t curHead, uint64_t ACLSHMEMmemInfoTable)
 {
     return aclshmemi_roce_fill_wqe_write_read(
-        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaOpcode::OP_RDMA_READ, ACLSHMEMmemInfoTable);
+        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaInDieOpcode::OP_RDMA_READ, ACLSHMEMmemInfoTable);
 }
 
 template<>
