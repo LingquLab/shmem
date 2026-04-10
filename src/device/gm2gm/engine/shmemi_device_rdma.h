@@ -19,7 +19,7 @@ enum class AclShmemRdmaBackend : uint32_t {
     x1825,
 };
 
-enum class ACLSHMEMAIVOPCODE : uint32_t {
+enum class AclShmemRdmaOpcode : uint32_t {
     OP_SEND = 0,
     OP_SEND_WITH_INV,
     OP_SEND_WITH_IMM,
@@ -28,7 +28,7 @@ enum class ACLSHMEMAIVOPCODE : uint32_t {
     OP_RDMA_READ
 };
 
-struct ACLSHMEMAIVRDMAInfo {
+struct ACLSHMEMRDMAInfo {
     uint32_t qpNum; // number of QP per connection
     uint64_t sqPtr; // pointer to send queue address array of size [PE_NUM][qpNum]
     uint64_t rqPtr; // pointer to receive queue address array of size [PE_NUM][qpNum]
@@ -96,7 +96,7 @@ struct ACLSHMEMcqeCtx {
     uint32_t byte32;
 };
 
-ACLSHMEM_DEVICE __gm__ ACLSHMEMAIVRDMAInfo* aclshmemi_qp_info_fetch();
+ACLSHMEM_DEVICE __gm__ ACLSHMEMRDMAInfo* aclshmemi_qp_info_fetch();
 
 /**
  * @brief Asynchronous RDMA Write function.

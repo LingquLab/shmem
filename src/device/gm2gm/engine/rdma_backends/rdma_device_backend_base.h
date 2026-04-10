@@ -42,9 +42,9 @@
  * @brief Fill WQE for RDMA operation
  *
  * @tparam B                     RDMA Backend type
- * @tparam Opcode                rdma opcode in ACLSHMEMAIVOPCODE enum class
- * @param remoteAddr             [in] Remote GM memory address to access
- * @param localAddr              [in] Local GM memory address to access
+ * @tparam Opcode                rdma opcode in AclShmemRdmaOpcode enum class
+ * @param dst                    [in] Remote GM memory address to access
+ * @param src                    [in] Local GM memory address to access
  * @param pe                     [in] PE number of the remote PE.
  * @param qpIdx                  [in] QP index in multi-QP scenario (default 0 for single QP)
  * @param messageLen             [in] Message length in bytes
@@ -56,8 +56,8 @@
  * @param ACLSHMEMmemInfoTable   [in] Memory info table GM address
  * @return uint32_t              [out] total size of WQE in bytes
  */
-template<AclShmemRdmaBackend B, ACLSHMEMAIVOPCODE Opcode>
-ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe(__gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe,
+template<AclShmemRdmaBackend B, AclShmemRdmaOpcode Opcode>
+ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe(__gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe,
                                                  uint32_t qpIdx, uint64_t messageLen,
                                                  AscendC::LocalTensor<uint64_t>& ubLocal64,
                                                  AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id,
@@ -85,9 +85,9 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell(AscendC::LocalTensor<uint64
  * without using switch, resulting in higher performance.
  *
  * @tparam B                     RDMA Backend type
- * @tparam Opcode                rdma opcode in ACLSHMEMAIVOPCODE enum class
- * @param remoteAddr             [in] address in remote HBM
- * @param localAddr              [in] address in local HBM
+ * @tparam Opcode                rdma opcode in AclShmemRdmaOpcode enum class
+ * @param dst                    [in] address in remote HBM
+ * @param src                    [in] address in local HBM
  * @param pe                     [in] PE number of the remote PE.
  * @param qpIdx                  [in] QP index in multi-QP scenario (default 0 for single QP)
  * @param messageLen             [in] message length in Bytes
@@ -95,8 +95,8 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell(AscendC::LocalTensor<uint64
  * @param ubLocal32              [in] temporary UB local tensor of uint32_t used as workspace
  * @param sync_id                [in] ID used to Sync S\MTE3 Event.
  */
-template<AclShmemRdmaBackend B, ACLSHMEMAIVOPCODE Opcode>
-ACLSHMEM_DEVICE void aclshmemi_roce_post_send(__gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe,
+template<AclShmemRdmaBackend B, AclShmemRdmaOpcode Opcode>
+ACLSHMEM_DEVICE void aclshmemi_roce_post_send(__gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe,
                                               uint32_t qpIdx, uint64_t messageLen,
                                               AscendC::LocalTensor<uint64_t>& ubLocal64,
                                               AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id);
@@ -152,7 +152,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_write(__gm__ T* destDmaAddr, __gm__ T* srcDm
                                           AscendC::LocalTensor<uint64_t>& ubLocal64,
                                           AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_post_send<B, ACLSHMEMAIVOPCODE::OP_RDMA_WRITE>(
+    aclshmemi_roce_post_send<B, AclShmemRdmaOpcode::OP_RDMA_WRITE>(
         destDmaAddr, srcDmaAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
@@ -176,7 +176,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* destDmaAddr, __gm__ T* srcDma
                                          AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
     // READ semantics require swapping the positions of destDmaAddr and srcDmaAddr here
-    aclshmemi_roce_post_send<B, ACLSHMEMAIVOPCODE::OP_RDMA_READ>(
+    aclshmemi_roce_post_send<B, AclShmemRdmaOpcode::OP_RDMA_READ>(
         srcDmaAddr, destDmaAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 

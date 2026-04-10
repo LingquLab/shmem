@@ -26,9 +26,9 @@
     #define kRDMABackend (AclShmemRdmaBackend::inDie)
 #endif
 
-ACLSHMEM_DEVICE __gm__ ACLSHMEMAIVRDMAInfo* aclshmemi_qp_info_fetch()
+ACLSHMEM_DEVICE __gm__ ACLSHMEMRDMAInfo* aclshmemi_qp_info_fetch()
 {
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = (__gm__ ACLSHMEMAIVRDMAInfo*)(aclshmemi_get_qp_info_address(0));
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = (__gm__ ACLSHMEMRDMAInfo*)(aclshmemi_get_qp_info_address(0));
     return RDMAInfo;
 }
 
@@ -53,7 +53,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_read(__gm__ T* destDmaAddr, __gm__ T* srcDma
 ACLSHMEM_DEVICE void aclshmemi_roce_quiet(uint32_t pe, uint32_t qpIdx, AscendC::LocalTensor<uint64_t> ubLocal64,
                                           AscendC::LocalTensor<uint32_t> ubLocal32, uint32_t sync_id)
 {
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
 
     uint32_t qpNum = RDMAInfo->qpNum;
     __gm__ ACLSHMEMWQCtx* qpCtxEntry =
@@ -221,7 +221,7 @@ ACLSHMEM_DEVICE void aclshmemx_roce_put_nbi(AscendC::GlobalTensor<T> dst, Ascend
 template<typename T>
 ACLSHMEM_DEVICE void aclshmemx_roce_quiet(uint32_t pe, __ubuf__ T* buf, uint32_t sync_id)
 {
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
     uint32_t qpNum = RDMAInfo->qpNum;
 
     AscendC::LocalTensor<uint32_t> ub_tensor_32;

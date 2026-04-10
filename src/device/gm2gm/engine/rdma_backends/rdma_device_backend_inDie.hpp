@@ -14,8 +14,8 @@
 
 // Shard Helper: WQE file for RDMA WRITE/READ, Returns the final size of WQE
 ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe_write_read(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint64_t messageLen,
-    __gm__ uint8_t* wqeAddr, uint32_t curHead, ACLSHMEMAIVOPCODE opcode, uint64_t ACLSHMEMmemInfoTable)
+    __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint64_t messageLen,
+    __gm__ uint8_t* wqeAddr, uint32_t curHead, AclShmemRdmaOpcode opcode, uint64_t ACLSHMEMmemInfoTable)
 {
     constexpr uint32_t shift = 13;
     // Write WQE to HBM
@@ -31,7 +31,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe_write_read(
     __gm__ ACLSHMEMmemInfo* remoteMemInfo =
         (__gm__ ACLSHMEMmemInfo*)(ACLSHMEMmemInfoTable + sizeof(ACLSHMEMmemInfo) * pe);
     *(__gm__ uint32_t*)(wqeAddr + 20) = remoteMemInfo->rkey; // rkey
-    *(__gm__ uint64_t*)(wqeAddr + 24) = (uint64_t)remoteAddr; // remote VA
+    *(__gm__ uint64_t*)(wqeAddr + 24) = (uint64_t)dst; // remote VA
 
     // Write SGE to HBM
     __gm__ uint8_t* sgeAddr = wqeAddr + sizeof(ACLSHMEMwqeCtx);
@@ -39,28 +39,28 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe_write_read(
     __gm__ ACLSHMEMmemInfo* localMemInfo =
         (__gm__ ACLSHMEMmemInfo*)(ACLSHMEMmemInfoTable + sizeof(ACLSHMEMmemInfo) * aclshmemi_get_my_pe());
     *(__gm__ uint32_t*)(sgeAddr + 4) = localMemInfo->lkey; // lkey
-    *(__gm__ uint64_t*)(sgeAddr + 8) = (uint64_t)localAddr; // local VA
+    *(__gm__ uint64_t*)(sgeAddr + 8) = (uint64_t)src; // local VA
     return sizeof(ACLSHMEMwqeCtx) + sizeof(ACLSHMEMsegCtx);
 }
 
 template<>
-ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, ACLSHMEMAIVOPCODE::OP_RDMA_WRITE>(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t qpIdx,
+ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_WRITE>(
+    __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint32_t qpIdx,
     uint64_t messageLen, AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32,
     uint32_t sync_id, __gm__ uint8_t* wqeAddr, uint32_t curHead, uint64_t ACLSHMEMmemInfoTable)
 {
-    return aclshmemi_roce_fill_wqe_write_read(remoteAddr, localAddr, pe, messageLen, wqeAddr, curHead, ACLSHMEMAIVOPCODE::OP_RDMA_WRITE,
-                                                   ACLSHMEMmemInfoTable);
+    return aclshmemi_roce_fill_wqe_write_read(
+        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaOpcode::OP_RDMA_WRITE, ACLSHMEMmemInfoTable);
 }
 
 template<>
-ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, ACLSHMEMAIVOPCODE::OP_RDMA_READ>(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t qpIdx,
+ACLSHMEM_DEVICE uint32_t aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_READ>(
+    __gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t pe, uint32_t qpIdx,
     uint64_t messageLen, AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32,
     uint32_t sync_id, __gm__ uint8_t* wqeAddr, uint32_t curHead, uint64_t ACLSHMEMmemInfoTable)
 {
-    return aclshmemi_roce_fill_wqe_write_read(remoteAddr, localAddr, pe, messageLen, wqeAddr, curHead, ACLSHMEMAIVOPCODE::OP_RDMA_READ,
-                                                   ACLSHMEMmemInfoTable);
+    return aclshmemi_roce_fill_wqe_write_read(
+        dst, src, pe, messageLen, wqeAddr, curHead, AclShmemRdmaOpcode::OP_RDMA_READ, ACLSHMEMmemInfoTable);
 }
 
 template<>
@@ -99,13 +99,13 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_sq_doorbell<AclShmemRdmaBackend::inDie>
 }
 
 // Shard Helper: Post-Send orchestration for RDMA WRITE/READ
-template<ACLSHMEMAIVOPCODE Opcode>
+template<AclShmemRdmaOpcode Opcode>
 ACLSHMEM_DEVICE void aclshmemi_roce_post_send_read_write(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr,
+    __gm__ uint8_t* dst, __gm__ uint8_t* src,
     uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
     AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
 
     uint32_t qpNum = RDMAInfo->qpNum;
     __gm__ ACLSHMEMWQCtx* qpCtxEntry =
@@ -130,7 +130,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_post_send_read_write(
     __gm__ uint8_t* wqeAddr = (__gm__ uint8_t*)(sqBaseAddr + wqeSize * (curHead % depth));
 
     // Write WQE to HBM
-    wqeTotalSize = aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, Opcode>(remoteAddr, localAddr, 
+    wqeTotalSize = aclshmemi_roce_fill_wqe<AclShmemRdmaBackend::inDie, Opcode>(dst, src, 
         pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id, wqeAddr, curHead, ACLSHMEMmemInfoTable);
 
 #ifdef ENABLE_ASCENDC_DUMP
@@ -147,23 +147,23 @@ ACLSHMEM_DEVICE void aclshmemi_roce_post_send_read_write(
 }
 
 template<>
-ACLSHMEM_DEVICE void aclshmemi_roce_post_send<AclShmemRdmaBackend::inDie, ACLSHMEMAIVOPCODE::OP_RDMA_WRITE>(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr,
+ACLSHMEM_DEVICE void aclshmemi_roce_post_send<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_WRITE>(
+    __gm__ uint8_t* dst, __gm__ uint8_t* src,
     uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
     AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_post_send_read_write<ACLSHMEMAIVOPCODE::OP_RDMA_WRITE>(
-        remoteAddr, localAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_post_send_read_write<AclShmemRdmaOpcode::OP_RDMA_WRITE>(
+        dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 template<>
-ACLSHMEM_DEVICE void aclshmemi_roce_post_send<AclShmemRdmaBackend::inDie, ACLSHMEMAIVOPCODE::OP_RDMA_READ>(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr,
+ACLSHMEM_DEVICE void aclshmemi_roce_post_send<AclShmemRdmaBackend::inDie, AclShmemRdmaOpcode::OP_RDMA_READ>(
+    __gm__ uint8_t* dst, __gm__ uint8_t* src,
     uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
     AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t sync_id)
 {
-    aclshmemi_roce_post_send_read_write<ACLSHMEMAIVOPCODE::OP_RDMA_READ>(
-        remoteAddr, localAddr, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
+    aclshmemi_roce_post_send_read_write<AclShmemRdmaOpcode::OP_RDMA_READ>(
+        dst, src, pe, qpIdx, messageLen, ubLocal64, ubLocal32, sync_id);
 }
 
 template<>
@@ -171,7 +171,7 @@ ACLSHMEM_DEVICE void aclshmemi_roce_ring_cq_doorbell<AclShmemRdmaBackend::inDie>
     AscendC::LocalTensor<uint64_t>& ubLocal64, AscendC::LocalTensor<uint32_t>& ubLocal32, uint32_t curTail,
     uint32_t pe, uint32_t qpIdx, uint32_t sync_id)
 {
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
 
     uint32_t qpNum = RDMAInfo->qpNum;
     __gm__ ACLSHMEMCQCtx* cqCtxEntry =
@@ -227,7 +227,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_roce_poll_cq<AclShmemRdmaBackend::inDie>(
     if (idx == 0) {
         return 0;
     }
-    __gm__ ACLSHMEMAIVRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
+    __gm__ ACLSHMEMRDMAInfo* RDMAInfo = aclshmemi_qp_info_fetch();
 
     uint32_t qpNum = RDMAInfo->qpNum;
     __gm__ ACLSHMEMCQCtx* cqCtxEntry =
