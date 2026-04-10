@@ -15,8 +15,6 @@
 
 enum class AclShmemRdmaBackend : uint32_t {
     inDie  = 0,
-    xScale,
-    x1825,
 };
 
 enum class AclShmemRdmaOpcode : uint32_t {

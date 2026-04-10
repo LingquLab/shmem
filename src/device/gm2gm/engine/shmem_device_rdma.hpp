@@ -16,16 +16,8 @@
 #include "rdma_backends/rdma_device_backend_base.h"
 
 // Decide Current RDMA Backend
-#if defined(RDMA_VENDOR_1825)
-    #include "rdma_backends/rdma_device_backend_1825.hpp"
-    #define K_RDMA_BACKEND (AclShmemRdmaBackend::x1825)
-#elif defined(RDMA_VENDOR_XSCALE)
-    #include "rdma_backends/rdma_device_backend_xScale.hpp"
-    #define K_RDMA_BACKEND (AclShmemRdmaBackend::xScale)
-#else
-    #include "rdma_backends/rdma_device_backend_inDie.hpp"
-    #define K_RDMA_BACKEND (AclShmemRdmaBackend::inDie)
-#endif
+#include "rdma_backends/rdma_device_backend_inDie.hpp"
+#define K_RDMA_BACKEND (AclShmemRdmaBackend::inDie)
 
 ACLSHMEM_DEVICE __gm__ ACLSHMEMRDMAInfo* aclshmemi_qp_info_fetch()
 {
