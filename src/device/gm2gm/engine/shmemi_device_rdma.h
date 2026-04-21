@@ -16,6 +16,7 @@
 
 enum class aclshmemi_rdma_backend_t : uint32_t {
     IN_DIE  = 0,
+    HNS_1825,
 };
 
 enum class aclshmemi_rdma_opcode_t : uint32_t {
