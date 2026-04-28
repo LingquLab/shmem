@@ -16,14 +16,9 @@
 #include "utils/prof/shmemi_prof.h"
 
 #undef inline
-#include "opdev/fp16_t.h"
-#include "opdev/bfloat16.h"
 #define inline inline attribute((always_inline))
 
 using namespace AscendC;
-
-using fp16_t = op::fp16_t;
-using bf16_t = op::bfloat16;
 
 constexpr int64_t SYNC_FLAG_INTERVAL = 16;
 constexpr int64_t UB_DMA_MAX_SIZE = 190 * 1024;
@@ -299,27 +294,27 @@ ACLSHMEM_DEVICE void all_gather_small_data(uint64_t fftsAddr, __gm__ T *input, _
 
 TYPE_FUNC(ALLGATHER_FUNC_DEF);
 
-template <class T>
+template <AllgatherDataType D_TYPE>
 void allgather_demo(uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva,
                     int elements, int magic)
 {
-    if (std::is_same<T, int>::value) {
-        ShmemAllGather_int<<<block_dim, nullptr, stream>>>(fftsAddr, input, output, gva, elements, magic);
-    } else if (std::is_same<T, int32_t>::value) {
+    if constexpr (D_TYPE == AllgatherDataType::INT || D_TYPE == AllgatherDataType::INT32) {
         ShmemAllGather_int32_t<<<block_dim, nullptr, stream>>>(fftsAddr, input, output, gva, elements, magic);
-    } else if (std::is_same<T, fp16_t>::value) {
+    } else if constexpr (D_TYPE == AllgatherDataType::FP16) {
         ShmemAllGather_float16_t<<<block_dim, nullptr, stream>>>(fftsAddr, input, output, gva, elements, magic);
-    } else if (std::is_same<T, bf16_t>::value) {
+    } else if constexpr (D_TYPE == AllgatherDataType::BF16) {
         ShmemAllGather_bfloat16_t<<<block_dim, nullptr, stream>>>(fftsAddr, input, output, gva, elements, magic);
     }
 }
 
-template void allgather_demo<int>(uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output,
-                                  uint8_t *gva, int elements, int magic);
-template void allgather_demo<fp16_t>(uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input,
-                                     uint8_t *output, uint8_t *gva, int elements, int magic);
-template void allgather_demo<bf16_t>(uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input,
-                                       uint8_t *output, uint8_t *gva, int elements, int magic);
+template void allgather_demo<AllgatherDataType::INT>(
+    uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic);
+template void allgather_demo<AllgatherDataType::INT32>(
+    uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic);
+template void allgather_demo<AllgatherDataType::FP16>(
+    uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic);
+template void allgather_demo<AllgatherDataType::BF16>(
+    uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva, int elements, int magic);
 
 namespace ShmemKernel {
 
@@ -327,15 +322,23 @@ template <class T>
 void aclshmem_allgather(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input, void *output, void *gva,
                     int elements, int magic)
 {
-    allgather_demo<T>(block_dim, stream, fftsAddr, (uint8_t *)input, (uint8_t *)output, (uint8_t *)gva,
-                    elements, magic);
+    if (std::is_same<T, int>::value) {
+        allgather_demo<AllgatherDataType::INT>(
+            block_dim, stream, fftsAddr, (uint8_t *)input, (uint8_t *)output, (uint8_t *)gva, elements, magic);
+    } else if (std::is_same<T, half>::value) {
+        allgather_demo<AllgatherDataType::FP16>(
+            block_dim, stream, fftsAddr, (uint8_t *)input, (uint8_t *)output, (uint8_t *)gva, elements, magic);
+    } else if (std::is_same<T, half>::value) {
+        allgather_demo<AllgatherDataType::BF16>(
+            block_dim, stream, fftsAddr, (uint8_t *)input, (uint8_t *)output, (uint8_t *)gva, elements, magic);
+    }
 }
 
 template void aclshmem_allgather<int>(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input, void *output,
                                   void *gva, int elements, int magic);
-template void aclshmem_allgather<fp16_t>(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input,
+template void aclshmem_allgather<half>(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input,
                                      void *output, void *gva, int elements, int magic);
-template void aclshmem_allgather<bf16_t>(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input,
+template void aclshmem_allgather<bfloat16_t>(uint32_t block_dim, void *stream, uint64_t fftsAddr, void *input,
                                        void *output, void *gva, int elements, int magic);
 
 }

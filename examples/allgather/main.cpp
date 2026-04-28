@@ -53,6 +53,11 @@ constexpr uint32_t BLOCK_NUM_LARGE_DATA = 16;
 
 aclshmemx_uniqueid_t default_flag_uid;
 
+template <class T> constexpr AllgatherDataType type_map_func        = AllgatherDataType::INT;
+template <> constexpr AllgatherDataType type_map_func<int>          = AllgatherDataType::INT;
+template <> constexpr AllgatherDataType type_map_func<fp16_t>       = AllgatherDataType::FP16;
+template <> constexpr AllgatherDataType type_map_func<bfloat16>     = AllgatherDataType::BF16;
+
 template <class T>
 int test_aclshmem_all_gather(int pe_id, int n_pes)
 {
@@ -119,8 +124,9 @@ int test_aclshmem_all_gather(int pe_id, int n_pes)
         // AllGather
         for (int zz = 0; zz < perf_times; zz++) {
             magic++;
-            allgather_demo<T>(BLOCK_NUM, stream, fftsAddr, (uint8_t *)input_ptr,
-                              (uint8_t *)output_ptr, (uint8_t *)ptr, trans_size, magic * MAGIC_MULTIPLIER);
+            allgather_demo<type_map_func<T>>(
+                BLOCK_NUM, stream, fftsAddr, 
+                (uint8_t *)input_ptr, (uint8_t *)output_ptr, (uint8_t *)ptr, trans_size, magic * MAGIC_MULTIPLIER);
         }
         status = aclrtSynchronizeStream(stream);
 

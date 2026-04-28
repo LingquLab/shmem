@@ -10,7 +10,14 @@
 #ifndef ALLGATHER_KERNEL_H
 #define ALLGATHER_KERNEL_H
 
-template <class T>
+enum class AllgatherDataType {
+    INT,
+    INT32,
+    FP16,
+    BF16
+};
+
+template <AllgatherDataType D_TYPE>
 void allgather_demo(uint32_t block_dim, void *stream, uint64_t fftsAddr, uint8_t *input, uint8_t *output, uint8_t *gva,
                     int elements, int magic);
 
