@@ -17,15 +17,21 @@ project_root="$(cd ${script_dir}/../../ && pwd)"
 export PROJECT_ROOT=${project_root}
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:$LD_LIBRARY_PATH
 
-export SHMEM_UID_SESSION_ID=127.0.0.1:8899
+export SHMEM_UID_SESSION_ID=127.0.0.1:18899
+export SHMEM_LOG_LEVEL=ERROR
+export SHMEM_LOG_TO_STDOUT=1
 cd ${PROJECT_ROOT}
 
-n_pes=8
-g_npus=8
+n_pes=2
+g_npus=2
 pids=()
 
+LOG_DIR="log_20260508"
+mkdir -p $LOG_DIR
+
 for pe_id in $(seq 0 $((n_pes - 1))); do
-    ./build/bin/udma_demo ${n_pes} ${pe_id} tcp://127.0.0.1:8899 ${g_npus} 0 0  $test_type & # pe ${pe_id}
+    LOG="${LOG_DIR}/mem_test_${n_pes}p_${pe_id}.txt"
+    ./build/bin/ubmem_test ${n_pes} ${pe_id} tcp://127.0.0.1:18899 ${g_npus} 0 0  $test_type > $LOG 2>&1 & # pe ${pe_id}
     pid=$!
     pids+=("$pid")
 done

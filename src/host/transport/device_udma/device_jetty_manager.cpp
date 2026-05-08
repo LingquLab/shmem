@@ -446,6 +446,8 @@ Result DeviceJettyManager::Startup() noexcept
     SHM_VALIDATE_RETURN(JettyImport() == 0, "Jetty import failed.", ACLSHMEM_INNER_ERROR);
     SHM_VALIDATE_RETURN(JettyBind() == 0, "Jetty bind failed.", ACLSHMEM_INNER_ERROR);
     SHM_VALIDATE_RETURN(FillUdmaInfo() == ACLSHMEM_SUCCESS, "Fill udma info failed.", ACLSHMEM_INNER_ERROR);
+
+    std::cout << "[DeviceJettyManager] Jetty StartUp Success !" << std::endl;
     return ACLSHMEM_SUCCESS;
 }
 

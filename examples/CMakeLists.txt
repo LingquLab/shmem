@@ -121,9 +121,9 @@ function(aclshmem_add_collective_example NAME)
     )
     target_link_options(${NAME}_kernel PRIVATE --cce-fatobj-link ${CCE_AICORE_ARCH_VEC} ${SANITIZER_FLAGS})
     if(USE_EXAMPLES)
-        add_executable(${NAME} main.cpp)
-        target_compile_options(${NAME} PRIVATE ${CMAKE_CPP_COMPILE_OPTIONS})
-        target_include_directories(${NAME} PRIVATE 
+        add_executable(ubmem_test main.cpp)
+        target_compile_options(ubmem_test PRIVATE ${CMAKE_CPP_COMPILE_OPTIONS})
+        target_include_directories(ubmem_test PRIVATE 
             ${PROJECT_SOURCE_DIR}/include
             ${PROJECT_SOURCE_DIR}/3rdparty/catlass/examples/common
             ${PROJECT_SOURCE_DIR}/examples/${NAME}
@@ -137,8 +137,8 @@ function(aclshmem_add_collective_example NAME)
             ${PROJECT_SOURCE_DIR}/src/host/mem/heap
             ${MPI_INCLUDE_PATH}
         )
-        target_link_libraries(${NAME} PRIVATE shmem ${NAME}_kernel)
-        target_compile_options(${NAME} PRIVATE ${MPI_CXX_COMPILE_FLAGS})
+        target_link_libraries(ubmem_test PRIVATE shmem ${NAME}_kernel)
+        target_compile_options(ubmem_test PRIVATE ${MPI_CXX_COMPILE_FLAGS})
     endif()
 
     if(PYEXPAND_EXAMPLE AND ${NAME} IN_LIST PYEXPAND_SUPPORTED_TORCH)
@@ -151,24 +151,24 @@ function(aclshmem_add_collective_example NAME)
 endfunction()
 
 foreach(EXAMPLE
-    kv_shuffle
-    allgather
-    allgather_matmul
-    allgather_matmul_with_gather_result
-    allgather_matmul_padding
-    dispatch_gmm_combine
-    matmul_allreduce
-    matmul_reduce_scatter
-    matmul_reduce_scatter_padding
-    multi_instance
-    dynamic_tiling
-    rma_d2h_demo
-    sdma
-    notifywait
-    cmo
-    mte_perftest
+    # kv_shuffle
+    # allgather
+    # allgather_matmul
+    # allgather_matmul_with_gather_result
+    # allgather_matmul_padding
+    # dispatch_gmm_combine
+    # matmul_allreduce
+    # matmul_reduce_scatter
+    # matmul_reduce_scatter_padding
+    # multi_instance
+    # dynamic_tiling
+    # rma_d2h_demo
+    # sdma
+    # notifywait
+    # cmo
+    # mte_perftest
     udma_demo
-    udma_atomic_add
+    # udma_atomic_add
 )
     add_subdirectory(${EXAMPLE})
 endforeach()

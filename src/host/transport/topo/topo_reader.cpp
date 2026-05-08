@@ -83,7 +83,89 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
         bool foundTopoLevel = false;
         for (const auto& levelJson : levelListJson) {
             if (levelJson.contains("net_type") && levelJson["net_type"].is_string() &&
-                levelJson["net_type"].get<std::string>() == "TOPO_FILE_DESC") {
+                levelJson["net_type"].get<std::string>() == "CLOS") {
+                foundTopoLevel = true;
+                if (!levelJson.contains("rank_addr_list") || !levelJson["rank_addr_list"].is_array()) {
+                    SHM_LOG_WARN("Rootinfo: missing rank_addr_list for localId " << rankInfo.local_id);
+                    break;
+                }
+                // const auto& rankAddrListJson = levelJson["rank_addr_list"];
+                // const uint32_t eidCount = static_cast<uint32_t>(rankAddrListJson.size());
+                // if (out.eidCount == 0) {
+                //     out.eidCount = eidCount;
+                // }
+                // uint32_t eidIndex = 0;
+                // for (const auto& rankAddrJson : rankAddrListJson) {
+                //     std::array<uint8_t, HCCP_EID_RAW_SIZE> rawAddr{};
+                //     if (rankAddrJson.contains("addr") && ParseEidRaw(rankAddrJson["addr"], rawAddr)) {
+                //         out.eidAddrMap[rankInfo.local_id][eidIndex] = rawAddr;
+                //     }
+                //     if (rankAddrJson.contains("ports") && rankAddrJson["ports"].is_array()) {
+                //         for (const auto& port : rankAddrJson["ports"]) {
+                //             if (port.is_string()) {
+                //                 out.portEidMap[rankInfo.local_id][port.get<std::string>()] = eidIndex;
+                //             }
+                //         }
+                //     }
+                //     ++eidIndex;
+                // }
+                break;
+            }
+        }
+        if (!foundTopoLevel) {
+            SHM_LOG_WARN("Rootinfo: missing topo level for localId " << rankInfo.local_id);
+            continue;
+        }
+    }
+
+    if (out.rank_list.empty()) {
+        SHM_LOG_ERROR("Rootinfo: no valid rank entries parsed.");
+        return false;
+    }
+    SHM_LOG_INFO("Temporary rootinfo device_id offset inferred as " << out.device_id_offset);
+    return true;
+}
+
+bool TopoReader::ParseNewRootInfo(RootInfo& out)
+{
+    nlohmann::json rootInfoJson;
+    if (!LoadJsonFile(NEW_ROOTINFO_PATH, rootInfoJson)) {
+        SHM_LOG_ERROR("Failed to load rootinfo json from " << NEW_ROOTINFO_PATH);
+        return false;
+    }
+
+    if (!rootInfoJson.contains("rank_list") || !rootInfoJson["rank_list"].is_array()) {
+        SHM_LOG_ERROR("New_Rootinfo: rank_list not found.");
+        return false;
+    }
+    const auto& rankListJson = rootInfoJson["rank_list"];
+
+    int rank_list_size = out.rank_list.size();
+    out.rank_list.reserve(rank_list_size + rankListJson.size());
+    for (const auto& rankJson : rankListJson) {
+        if (!rankJson.contains("device_id") || !rankJson.contains("local_id")) {
+            continue;
+        }
+
+        RankInfo rankInfo;
+        if (!ParseUint(rankJson["device_id"], rankInfo.device_id) ||
+            !ParseUint(rankJson["local_id"], rankInfo.local_id)) {
+            SHM_LOG_ERROR("Rootinfo: invalid device_id or local_id entry.");
+            return false;
+        }
+
+        out.rank_list.push_back(rankInfo);
+
+        // Build portEidMap: localId -> {port -> eidIndex}
+        if (!rankJson.contains("level_list") || !rankJson["level_list"].is_array() || rankJson["level_list"].empty()) {
+            SHM_LOG_WARN("Rootinfo: missing level_list for localId " << rankInfo.local_id);
+            continue;
+        }
+        const auto& levelListJson = rankJson["level_list"];
+        bool foundTopoLevel = false;
+        for (const auto& levelJson : levelListJson) {
+            if (levelJson.contains("net_type") && levelJson["net_type"].is_string() &&
+                levelJson["net_type"].get<std::string>() == "CLOS") {
                 foundTopoLevel = true;
                 if (!levelJson.contains("rank_addr_list") || !levelJson["rank_addr_list"].is_array()) {
                     SHM_LOG_WARN("Rootinfo: missing rank_addr_list for localId " << rankInfo.local_id);
@@ -148,21 +230,35 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
     const auto& edgeListJson = topoInfoJson["edge_list"];
     out.edge_list.reserve(edgeListJson.size());
     for (const auto& edgeObj : edgeListJson) {
-        if (!edgeObj.contains("local_a") || !edgeObj.contains("local_b")) {
+        // if (!edgeObj.contains("local_a") || !edgeObj.contains("local_b")) {
+        //     continue;
+        // }
+        // TopoEdge edge;
+        // if (!ParseUint(edgeObj["local_a"], edge.local_a) || !ParseUint(edgeObj["local_b"], edge.local_b)) {
+        //     SHM_LOG_ERROR("Topo parse failed: local_a or local_b is invalid.");
+        //     return false;
+        // }
+
+        // if (edgeObj.contains("local_a_ports") && edgeObj["local_a_ports"].is_array()) {
+        //     edge.local_a_ports = edgeObj["local_a_ports"].get<std::vector<std::string>>();
+        // }
+        // if (edgeObj.contains("local_b_ports") && edgeObj["local_b_ports"].is_array()) {
+        //     edge.local_b_ports = edgeObj["local_b_ports"].get<std::vector<std::string>>();
+        // }
+        if (!edgeObj.contains("local_a")
+            || edgeObj["net_layer"].get<std::int32_t>() != 0
+            || edgeObj["topo_type"].get<std::string>() != "CLOS") {
             continue;
         }
         TopoEdge edge;
-        if (!ParseUint(edgeObj["local_a"], edge.local_a) || !ParseUint(edgeObj["local_b"], edge.local_b)) {
-            SHM_LOG_ERROR("Topo parse failed: local_a or local_b is invalid.");
+        if (!ParseUint(edgeObj["local_a"], edge.local_a)) {
+            SHM_LOG_ERROR("Topo parse failed: local_a is invalid.");
             return false;
         }
-
         if (edgeObj.contains("local_a_ports") && edgeObj["local_a_ports"].is_array()) {
             edge.local_a_ports = edgeObj["local_a_ports"].get<std::vector<std::string>>();
         }
-        if (edgeObj.contains("local_b_ports") && edgeObj["local_b_ports"].is_array()) {
-            edge.local_b_ports = edgeObj["local_b_ports"].get<std::vector<std::string>>();
-        }
+
         out.edge_list.push_back(std::move(edge));
     }
 
@@ -181,16 +277,18 @@ bool TopoReader::GetLocalEidRouteForPeer(
     std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw)
 {
     std::string localPort;
-    for (const auto& edge : topo.edge_list) {
-        if (edge.local_a == myLocalId && edge.local_b == peerLocalId && !edge.local_a_ports.empty()) {
-            localPort = edge.local_a_ports[0];
-            break;
-        }
-        if (edge.local_b == myLocalId && edge.local_a == peerLocalId && !edge.local_b_ports.empty()) {
-            localPort = edge.local_b_ports[0];
-            break;
-        }
-    }
+    // for (const auto& edge : topo.edge_list) {
+    //     if (edge.local_a == myLocalId && edge.local_b == peerLocalId && !edge.local_a_ports.empty()) {
+    //         localPort = edge.local_a_ports[0];
+    //         break;
+    //     }
+    //     if (edge.local_b == myLocalId && edge.local_a == peerLocalId && !edge.local_b_ports.empty()) {
+    //         localPort = edge.local_b_ports[0];
+    //         break;
+    //     }
+    // }
+    localPort = topo.edge_list[0].local_a_ports[0];
+
     if (localPort.empty()) {
         SHM_LOG_ERROR(
             "Failed to get local eid route, no usable edge between localId " << myLocalId << " and " << peerLocalId);

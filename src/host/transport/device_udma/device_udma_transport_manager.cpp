@@ -304,6 +304,7 @@ Result UdmaTransportManager::AsyncConnect()
         memoryHandleList_[peer] = rmemHandle;
     }
     SHM_LOG_INFO("Import remote MR success.");
+    std::cout << "[UdmaTransportManager] AsyncConnect Success ! Import remote MR Success!" << std::endl;
     return ACLSHMEM_SUCCESS;
 }
 
@@ -318,10 +319,19 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
         SHM_LOG_ERROR("Failed to parse the rootinfo file.");
         return false;
     }
+    PrintRootInfo(rootInfo);
+
+    if (!TopoReader::ParseNewRootInfo(rootInfo)) {
+        SHM_LOG_ERROR("Failed to parse the rootinfo file.");
+        return false;
+    }
+    PrintRootInfo(rootInfo);
+
     if (!TopoReader::ParseTopoInfo(rootInfo.topo_file_path, topoInfo)) {
         SHM_LOG_ERROR("Failed to parse the topology file at path " << rootInfo.topo_file_path);
         return false;
     }
+    PrintTopoInfo(topoInfo);
 
     if (!OpenTsd(deviceId, rankCount)) {
         SHM_LOG_ERROR("Open tsd failed.");
@@ -334,7 +344,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
         return false;
     }
 
-    
+
     if (!TopoReader::GetLocalIdWithDeviceIdOffset(rootInfo, deviceId, localId)) {
         SHM_LOG_ERROR("Failed to find localId for deviceId: " << deviceId);
         return false;
@@ -352,6 +362,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
         SHM_LOG_ERROR("Invalid eidSlotCount resolved from rootinfo rank_addr_list.");
         return false;
     }
+    std::cout << "[TopoReader] Available eidCount_: " << eidCount_ << std::endl;
 
     // allgather rankId -> localId
     std::vector<uint32_t> localIdList(rankCount);
@@ -360,6 +371,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<int32_t> localRouteByPeer(rankCount, INVALID_EID_INDEX);
 
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
+        std::cout << "[TopoReader] connect to peer: " << peer << std::endl;
         if (peer == rankId_) {
             continue;
         }
@@ -372,6 +384,8 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
                                                                        << " and the peer localId was " << peerLocalId);
             return false;
         }
+        PrintLocalEid(eidIndex, eidRaw);
+
         peerEidIndexMap_[peer] = eidIndex;
         localRouteByPeer[peer] = static_cast<int32_t>(eidIndex);
 
@@ -400,6 +414,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             return false;
         }
         peerRemoteEidIndexMap_[peer] = static_cast<uint32_t>(remoteRoute);
+        std::cout << "[TopoReader] peer connect to me with eidIndex: " << remoteRoute << std::endl;
     }
 
     return true;
@@ -485,6 +500,11 @@ bool UdmaTransportManager::RaGetDevEidInfoList(
     unsigned int infoListNum = eidNum;
     std::vector<DevEidInfo> infoList(eidNum);
     int ret = shm::DlHccpV2Api::RaGetDevEidInfoList(info, infoList.data(), &infoListNum);
+    std::cout << "RaGetDevEidInfoList Size: " << infoList.size() << ", Available List: " << std::endl;
+    for (unsigned int index = 0; index < infoListNum; ++index) {
+        PrintEidRaw(infoList[index].eid.raw);
+    }
+
     if (ret != 0 || infoListNum != eidNum) {
         SHM_LOG_ERROR(
             "Get eid information failed, ret = " << ret << ", expected eidNum = " << eidNum
