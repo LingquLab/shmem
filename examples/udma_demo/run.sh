@@ -17,21 +17,29 @@ project_root="$(cd ${script_dir}/../../ && pwd)"
 export PROJECT_ROOT=${project_root}
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:$LD_LIBRARY_PATH
 
-export SHMEM_UID_SESSION_ID=127.0.0.1:18899
+export SHMEM_UID_SESSION_ID=172.27.16.232:18899
 export SHMEM_LOG_LEVEL=ERROR
 export SHMEM_LOG_TO_STDOUT=1
 cd ${PROJECT_ROOT}
 
+echo "====== Launch Config ======"
+echo "SHMEM_NODE_RANK   = $SHMEM_NODE_RANK"
+echo "MASTER_IP         = tcp://$SHMEM_UID_SESSION_ID"
+echo "==========================="
+
 n_pes=2
-g_npus=2
+g_npus=1
 pids=()
 
-LOG_DIR="log_20260508"
+LOG_DIR="log_20260508_crossPOD_${n_pes}p"
 mkdir -p $LOG_DIR
 
-for pe_id in $(seq 0 $((n_pes - 1))); do
-    LOG="${LOG_DIR}/mem_test_${n_pes}p_${pe_id}.txt"
-    ./build/bin/ubmem_test ${n_pes} ${pe_id} tcp://127.0.0.1:18899 ${g_npus} 0 0  $test_type > $LOG 2>&1 & # pe ${pe_id}
+for local_pe in $(seq 0 $((g_npus - 1))); do
+    global_pe=$((SHMEM_NODE_RANK * g_npus + local_pe))
+    echo "Launch PE ${global_pe} ..."
+
+    LOG="${LOG_DIR}/mem_test_${n_pes}p_${global_pe}.txt"
+    ./build/bin/ubmem_test ${n_pes} ${global_pe} tcp://172.27.16.232:18899 ${g_npus} 0 0  $test_type > $LOG 2>&1 &
     pid=$!
     pids+=("$pid")
 done

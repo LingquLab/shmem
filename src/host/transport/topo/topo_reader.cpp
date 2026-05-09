@@ -277,17 +277,65 @@ bool TopoReader::GetLocalEidRouteForPeer(
     std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw)
 {
     std::string localPort;
-    // for (const auto& edge : topo.edge_list) {
-    //     if (edge.local_a == myLocalId && edge.local_b == peerLocalId && !edge.local_a_ports.empty()) {
-    //         localPort = edge.local_a_ports[0];
-    //         break;
-    //     }
-    //     if (edge.local_b == myLocalId && edge.local_a == peerLocalId && !edge.local_b_ports.empty()) {
-    //         localPort = edge.local_b_ports[0];
-    //         break;
-    //     }
-    // }
-    localPort = topo.edge_list[0].local_a_ports[0];
+    for (const auto& edge : topo.edge_list) {
+        if (edge.local_a == myLocalId && edge.local_b == peerLocalId && !edge.local_a_ports.empty()) {
+            localPort = edge.local_a_ports[0];
+            break;
+        }
+        if (edge.local_b == myLocalId && edge.local_a == peerLocalId && !edge.local_b_ports.empty()) {
+            localPort = edge.local_b_ports[0];
+            break;
+        }
+    }
+    if (localPort.empty()) {
+        SHM_LOG_ERROR(
+            "Failed to get local eid route, no usable edge between localId " << myLocalId << " and " << peerLocalId);
+        return false;
+    }
+
+    const auto localRankItem = root.portEidMap.find(myLocalId);
+    if (localRankItem == root.portEidMap.end()) {
+        SHM_LOG_ERROR("Failed to get local eid index, localId " << myLocalId << " not found in portEidMap");
+        return false;
+    }
+    const auto localPortItem = localRankItem->second.find(localPort);
+    if (localPortItem == localRankItem->second.end()) {
+        SHM_LOG_ERROR("Failed to get local eid index, port " << localPort << " not found for localId " << myLocalId);
+        return false;
+    }
+    localEidIndex = localPortItem->second;
+
+    const auto localIt = root.eidAddrMap.find(myLocalId);
+    if (localIt == root.eidAddrMap.end()) {
+        SHM_LOG_ERROR("Failed to get eid route, localId " << myLocalId << " not found in eidAddrMap");
+        return false;
+    }
+    const auto eidIt = localIt->second.find(localEidIndex);
+    if (eidIt == localIt->second.end()) {
+        SHM_LOG_ERROR("Failed to get eid route, eidIndex " << localEidIndex << " not found for localId " << myLocalId);
+        return false;
+    }
+    localEidRaw = eidIt->second;
+    SHM_LOG_INFO(
+        "Get local eid route success, myLocalId: " << myLocalId << ", peerLocalId: " << peerLocalId << ", localPort: "
+                                                   << localPort << ", localEidIndex: " << localEidIndex);
+    return true;
+}
+
+// Resolves the local route used to connect from myLocalId to peerLocalId.
+// The remote EID index must be provided by the peer, because rootinfo only contains
+// port -- EID
+bool TopoReader::GetLocalEidCrossPOD(
+    const RootInfo& root, const TopoInfo& topo, uint32_t portId,
+    uint32_t myLocalId, uint32_t peerLocalId,
+    uint32_t& localEidIndex, std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw)
+{
+    std::string localPort;
+
+    // Now We import port Choosen: 2POD per 2 PE 8 Ports
+
+    // 1. Choose first available port
+    localPort = topo.edge_list[myLocalId].local_a_ports[portId];
 
     if (localPort.empty()) {
         SHM_LOG_ERROR(

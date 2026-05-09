@@ -21,6 +21,7 @@
 #include "dl_hccp_v2_api.h"
 #include "dl_hccp_v2_def.h"
 #include "device_udma_def.h"
+#include "transport/topo/topo_reader.h"
 
 namespace shm {
 namespace transport {

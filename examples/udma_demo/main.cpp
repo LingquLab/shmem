@@ -80,6 +80,13 @@ bool validate_result(uint8_t* ptr, int n_pes, uint32_t trans_size)
 
     const int block_size = 16;
     bool success = true;
+
+    std::cout << "Received Num: ";
+    for (int i = 0; i < n_pes; i++) {
+        std::cout << y_host[trans_size * i + trans_size / block_size * 0] << " ";
+    }
+    std::cout << std::endl;
+
     for (int i = 0; i < n_pes; i++) {
         for (int j = 0; j < block_size; j++) {
             if (y_host[trans_size * i + trans_size / block_size * j] != num10 + i) {
@@ -123,28 +130,28 @@ int test_aclshmem_team_all_gather(int pe_id, int n_pes, uint64_t local_mem_size)
     uint32_t trans_size = 16;
     init_data(pe_id, ptr, trans_size);
 
-//     uint8_t* dump = nullptr;
-// #if defined(ENABLE_ASCENDC_DUMP)
-//     (void)aclrtMalloc((void**)&dump, DEBUG_DUMP_SIZE, ACL_MEM_MALLOC_HUGE_FIRST);
-//     if (dump == nullptr) {
-//         std::cout << "dump workspace is nullptr" << std::endl;
-//         return -1;
-//     }
-// #endif
-//     // Launch the all-gather kernel.
-//     launch_udma_all_gather(1, stream, (uint8_t*)ptr, dump, trans_size * sizeof(int32_t));
-//     status |= aclrtSynchronizeStream(stream);
-// #if defined(ENABLE_ASCENDC_DUMP)
-//     Adx::AdumpPrintWorkSpace(dump, DEBUG_DUMP_SIZE, stream, "udma_demo");
-// #endif
+    uint8_t* dump = nullptr;
+#if defined(ENABLE_ASCENDC_DUMP)
+    (void)aclrtMalloc((void**)&dump, DEBUG_DUMP_SIZE, ACL_MEM_MALLOC_HUGE_FIRST);
+    if (dump == nullptr) {
+        std::cout << "dump workspace is nullptr" << std::endl;
+        return -1;
+    }
+#endif
+    // Launch the all-gather kernel.
+    launch_udma_all_gather(1, stream, (uint8_t*)ptr, dump, trans_size * sizeof(int32_t));
+    status |= aclrtSynchronizeStream(stream);
+#if defined(ENABLE_ASCENDC_DUMP)
+    Adx::AdumpPrintWorkSpace(dump, DEBUG_DUMP_SIZE, stream, "udma_demo");
+#endif
 
-//     if (validate_result(ptr, n_pes, trans_size)) {
-//         std::cout << "check transport result success, pe=" << pe_id << std::endl;
-//     } else {
-//         std::cout << "check transport result failed, pe=" << pe_id << std::endl;
-//         cleanup_resources(stream, device_id, ptr);
-//         return -1;
-//     }
+    if (validate_result(ptr, n_pes, trans_size)) {
+        std::cout << "check transport result success, pe=" << pe_id << std::endl;
+    } else {
+        std::cout << "check transport result failed, pe=" << pe_id << std::endl;
+        cleanup_resources(stream, device_id, ptr);
+        return -1;
+    }
 
     return cleanup_resources(stream, device_id, ptr);
 }

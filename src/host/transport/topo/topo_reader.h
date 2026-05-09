@@ -183,8 +183,13 @@ public:
     static bool ParseNewRootInfo(RootInfo& out);
     static bool ParseTopoInfo(const std::string& path, TopoInfo& out);
     static bool GetLocalEidRouteForPeer(
-        const RootInfo& root, const TopoInfo& topo, uint32_t myLocalId, uint32_t peerLocalId, uint32_t& localEidIndex,
-        std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw);
+        const RootInfo& root, const TopoInfo& topo, 
+        uint32_t myLocalId, uint32_t peerLocalId, 
+        uint32_t& localEidIndex, std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw);
+    static bool GetLocalEidCrossPOD(
+        const RootInfo& root, const TopoInfo& topo, uint32_t portId,
+        uint32_t myLocalId, uint32_t peerLocalId, 
+        uint32_t& localEidIndex, std::array<uint8_t, HCCP_EID_RAW_SIZE>& localEidRaw);
     static bool GetLocalId(const RootInfo& root, uint32_t deviceId, uint32_t& localId);
     static bool GetLocalIdWithDeviceIdOffset(const RootInfo& root, uint32_t deviceId, uint32_t& localId);
     static uint32_t GetDeviceIdOffset(const RootInfo& root);

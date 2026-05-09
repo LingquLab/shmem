@@ -186,12 +186,12 @@ std::vector<uint32_t> DeviceJettyManager::CollectUsedLocalEids() const noexcept
 uint32_t DeviceJettyManager::GetFallbackLocalEid() const noexcept
 {
     if (!peerLocalEidMap_.empty()) {
-        uint32_t fallbackEid = peerLocalEidMap_.begin()->second;
+        uint32_t fallbackEid = std::next((peerLocalEidMap_.begin()))->second;
         SHM_LOG_INFO("Select fallback local EID from peer route map: " << fallbackEid);
         return fallbackEid;
     }
     if (!ctxHandleMap_.empty()) {
-        uint32_t fallbackEid = ctxHandleMap_.begin()->first;
+        uint32_t fallbackEid = std::next((ctxHandleMap_.begin()))->first;
         SHM_LOG_INFO("Select fallback local EID from ctx handle map: " << fallbackEid);
         return fallbackEid;
     }
@@ -369,6 +369,7 @@ Result DeviceJettyManager::JettyImport() noexcept
                 return ACLSHMEM_INNER_ERROR;
             }
 
+            // Remote Eid prepared in OpenDevice
             QpImportInfoT qpImportInfo = allQpImportByEid[peer * eidCount_ + remoteEid];
             qpImportInfo.in.key = allQpKeyByEid[peer * eidCount_ + remoteEid];
             int ret = DlHccpV2Api::RaCtxQpImport(state.ctxHandle, &qpImportInfo, &state.remoteQpHandleList[peer]);
@@ -378,6 +379,9 @@ Result DeviceJettyManager::JettyImport() noexcept
                                                    << " remoteEid: " << remoteEid << " ret: " << ret);
                 return ACLSHMEM_INNER_ERROR;
             }
+
+            printf("[DeviceJettyManager] RaCtxQpImport return target Jetty Handle: %lu \n", qpImportInfo.out.ub.tjettyHandle);
+            printf("[DeviceJettyManager] RaCtxQpImport state.remoteQpHandle : %p \n", state.remoteQpHandleList[peer]);
             state.tpnList[peer] = qpImportInfo.out.ub.tpn;
         }
     }
@@ -436,12 +440,16 @@ Result DeviceJettyManager::Startup() noexcept
 
         SHM_VALIDATE_RETURN(JFCCreate(state) == 0, "Create JFC failed.", ACLSHMEM_INNER_ERROR);
         SHM_VALIDATE_RETURN(JettyCreate(state) == 0, "Create Jetty failed.", ACLSHMEM_INNER_ERROR);
+
+        std::cout << "[DeviceJettyManager] Create EidIndex " << eidIndex << " Jetty !" << std::endl; 
     }
 
     if (jettyStateMap_.empty()) {
         SHM_LOG_ERROR("No jetty state was created. Check peer EID route initialization before startup.");
         return ACLSHMEM_INNER_ERROR;
     }
+
+    std::cout << "[DeviceJettyManager] Jetty State Map Size: " << jettyStateMap_.size() << std::endl;    
 
     SHM_VALIDATE_RETURN(JettyImport() == 0, "Jetty import failed.", ACLSHMEM_INNER_ERROR);
     SHM_VALIDATE_RETURN(JettyBind() == 0, "Jetty bind failed.", ACLSHMEM_INNER_ERROR);
@@ -557,7 +565,11 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
             SHM_LOG_ERROR("Local HCCP EID index out of range: " << eidEntry.first);
             return ACLSHMEM_INNER_ERROR;
         }
+        printf("[DeviceJettyManager] Before ToImportedEid: \n");
+        PrintEidRaw(eidEntry.second.raw);
         localEidByEid[eidEntry.first] = ToImportedEid(eidEntry.second);
+        printf("[DeviceJettyManager] After ToImportedEid: \n");
+        PrintEidRaw(localEidByEid[eidEntry.first].raw);
     }
 
     std::vector<ACLSHMEMUBmemInfo> allMemByEid(rankCount_ * eidCount_);
@@ -585,8 +597,11 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
     copyInfo->rcqPtr = (uint64_t)((ACLSHMEMUDMACqCtx*)copyInfo->scqPtr + rankCount_ * qpNum);
     copyInfo->memPtr = (uint64_t)((ACLSHMEMUDMACqCtx*)copyInfo->rcqPtr + rankCount_ * qpNum);
 
+    // Choose one jetty send to Device
     uint32_t fallbackLocalEid = GetFallbackLocalEid();
     const auto fallbackStateIt = jettyStateMap_.find(fallbackLocalEid);
+
+    // 先填入所有信息到host结构体: copyInfo, Fillxxx全是往copyInfo填的
     for (uint32_t rank = 0; rank < rankCount_; ++rank) {
         uint32_t localEid = fallbackLocalEid;
         uint32_t remoteEid = fallbackLocalEid;
