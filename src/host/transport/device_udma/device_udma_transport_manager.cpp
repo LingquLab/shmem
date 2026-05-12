@@ -34,7 +34,7 @@ struct ExchangedMrInfo {
 
 constexpr int32_t INVALID_EID_INDEX = -1;
 // Start RaCtxInit, 当前portCount和eidIndex相等，可以这么写
-constexpr int32_t PORT_COUNT = 8;
+int32_t PORT_COUNT = 8;
 
 } // namespace
 
@@ -377,7 +377,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     }
     PrintRootInfo(rootInfo);
 
-    if (!TopoReader::ParseNewRootInfo(rootInfo)) {
+    if (!TopoReader::ParseNewRootInfo(rootInfo) && rootInfo.eidCount == 0) {
         SHM_LOG_ERROR("Failed to parse the rootinfo file.");
         return false;
     }
@@ -424,6 +424,9 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<uint32_t> localIdList(rankCount);
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
+    // CLOS时 8个port， Fullmesh暂定1个
+    PORT_COUNT = ACLSHMEM_TOPO_TYPE == 0 ? 1 : 8;
+
     // Start RaCtxInit, 当前portCount和eidIndex相等，可以这么写
     std::vector<int32_t> localRouteByPeer(rankCount * PORT_COUNT, INVALID_EID_INDEX);
     
@@ -438,15 +441,22 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             uint32_t peerPortId = conn;
 
             // Choose one port, prepare for one connection
-            if (!TopoReader::GetLocalEidCrossPOD(
-                    rootInfo, topoInfo, peerPortId, 
-                    localId, peerLocalId,
-                    eidIndex, eidRaw)) {
-                SHM_LOG_ERROR(
-                    "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
-                                                                        << " and the peer localId was " << peerLocalId);
-                return false;
+            if (ACLSHMEM_TOPO_TYPE == 0) {
+                if (!TopoReader::GetLocalEidRouteForPeer(rootInfo, topoInfo, localId, peerLocalId, eidIndex, eidRaw)) {
+                    SHM_LOG_ERROR(
+                        "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
+                                                                            << " and the peer localId was " << peerLocalId);
+                    return false;
+                }
+            } else {
+                if (!TopoReader::GetLocalEidCrossPOD(rootInfo, topoInfo, peerPortId, localId, peerLocalId, eidIndex, eidRaw)) {
+                    SHM_LOG_ERROR(
+                        "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
+                                                                            << " and the peer localId was " << peerLocalId);
+                    return false;
+                }
             }
+            
             std::cout << "[TopoReader] connect to peer: " << peer << ", conn_times: " << conn << std::endl;
             PrintLocalEid(eidIndex, eidRaw);
 
@@ -493,25 +503,25 @@ bool UdmaTransportManager::OpenTsd(uint32_t deviceId, uint32_t rankCount)
         SHM_LOG_INFO("Tsd already opened.");
         return true;
     }
-    struct ProcOpenArgs args = {};
-    args.procType = TSD_SUB_PROC_HCCP;
-    args.filePath = nullptr;
-    char paramInfo0[20] = "--hdcType=18";
-    ProcExtParam extParam;
-    extParam.paramInfo = paramInfo0;
-    extParam.paramLen = sizeof("--hdcType=18");
-    args.extParamList = &extParam;
-    args.extParamCnt = 1UL;
-    args.pathLen = 0UL;
-    int subPid = 0;
-    args.subPid = &subPid;
-    auto ret = shm::DlHccpV2Api::TsdProcessOpen(deviceId, &args);
-    if (ret != 0) {
-        SHM_LOG_ERROR(
-            "TsdProcessOpen failed, deviceId = " << deviceId << ", rankCount = " << rankCount << ", ret = " << ret);
-        return false;
-    }
-    subPid_ = subPid;
+    // struct ProcOpenArgs args = {};
+    // args.procType = TSD_SUB_PROC_HCCP;
+    // args.filePath = nullptr;
+    // char paramInfo0[20] = "--hdcType=18";
+    // ProcExtParam extParam;
+    // extParam.paramInfo = paramInfo0;
+    // extParam.paramLen = sizeof("--hdcType=18");
+    // args.extParamList = &extParam;
+    // args.extParamCnt = 1UL;
+    // args.pathLen = 0UL;
+    // int subPid = 0;
+    // args.subPid = &subPid;
+    // auto ret = shm::DlHccpV2Api::TsdProcessOpen(deviceId, &args);
+    // if (ret != 0) {
+    //     SHM_LOG_ERROR(
+    //         "TsdProcessOpen failed, deviceId = " << deviceId << ", rankCount = " << rankCount << ", ret = " << ret);
+    //     return false;
+    // }
+    // subPid_ = subPid;
     SHM_LOG_DEBUG("Open tsd for device id: " << deviceId << ", rank count: " << rankCount << " success.");
     tsdOpened_ = true;
     return true;
@@ -524,18 +534,18 @@ bool UdmaTransportManager::RaInit(uint32_t deviceId)
         return true;
     }
 
-    RaInitConfig initConfig{};
-    initConfig.phyId = deviceId;
-    initConfig.nicPosition = NETWORK_OFFLINE;
-    initConfig.hdcType = HDC_SERVICE_TYPE_RDMA_V2;
-    initConfig.enableHdcAsync = 1;
+    // RaInitConfig initConfig{};
+    // initConfig.phyId = deviceId;
+    // initConfig.nicPosition = NETWORK_OFFLINE;
+    // initConfig.hdcType = HDC_SERVICE_TYPE_RDMA_V2;
+    // initConfig.enableHdcAsync = 1;
 
-    SHM_LOG_DEBUG("RaInit = " << initConfig);
-    auto ret = shm::DlHccpV2Api::RaInit(&initConfig);
-    if (ret != 0) {
-        SHM_LOG_ERROR("RaInit failed, ret = " << ret << ", device id: " << deviceId);
-        return false;
-    }
+    // SHM_LOG_DEBUG("RaInit = " << initConfig);
+    // auto ret = shm::DlHccpV2Api::RaInit(&initConfig);
+    // if (ret != 0) {
+    //     SHM_LOG_ERROR("RaInit failed, ret = " << ret << ", device id: " << deviceId);
+    //     return false;
+    // }
 
     SHM_LOG_DEBUG("RaInit for device id: " << deviceId << " success.");
     raInitialized_ = true;
@@ -747,27 +757,27 @@ void UdmaTransportManager::CleanupResources()
     }
     SHM_LOG_INFO("RaCtxDeinit success.");
 
-    if (raInitialized_) {
-        RaInitConfig deinitConfig{};
-        deinitConfig.phyId = deviceId_ + TopoReader::GetDeviceIdOffset(rootInfo_);
-        deinitConfig.nicPosition = NETWORK_OFFLINE;
-        deinitConfig.hdcType = HDC_SERVICE_TYPE_RDMA_V2;
-        deinitConfig.enableHdcAsync = 1;
-        auto ret = shm::DlHccpV2Api::RaDeinit(&deinitConfig);
-        if (ret != 0) {
-            SHM_LOG_WARN("RaDeinit failed, ret = " << ret << ", device id: " << deviceId_);
-        }
-        SHM_LOG_INFO("RaDeinit success.");
-    }
+    // if (raInitialized_) {
+    //     RaInitConfig deinitConfig{};
+    //     deinitConfig.phyId = deviceId_ + TopoReader::GetDeviceIdOffset(rootInfo_);
+    //     deinitConfig.nicPosition = NETWORK_OFFLINE;
+    //     deinitConfig.hdcType = HDC_SERVICE_TYPE_RDMA_V2;
+    //     deinitConfig.enableHdcAsync = 1;
+    //     auto ret = shm::DlHccpV2Api::RaDeinit(&deinitConfig);
+    //     if (ret != 0) {
+    //         SHM_LOG_WARN("RaDeinit failed, ret = " << ret << ", device id: " << deviceId_);
+    //     }
+    //     SHM_LOG_INFO("RaDeinit success.");
+    // }
 
-    if (tsdOpened_ && subPid_ > 0) {
-        auto ret = shm::DlHccpV2Api::TsdProcessClose(deviceId_, subPid_);
-        if (ret != 0) {
-            SHM_LOG_WARN(
-                "TsdProcessClose failed, device id: " << deviceId_ << ", subPid: " << subPid_ << ", ret = " << ret);
-        }
-        SHM_LOG_INFO("TsdProcessClose success.");
-    }
+    // if (tsdOpened_ && subPid_ > 0) {
+    //     auto ret = shm::DlHccpV2Api::TsdProcessClose(deviceId_, subPid_);
+    //     if (ret != 0) {
+    //         SHM_LOG_WARN(
+    //             "TsdProcessClose failed, device id: " << deviceId_ << ", subPid: " << subPid_ << ", ret = " << ret);
+    //     }
+    //     SHM_LOG_INFO("TsdProcessClose success.");
+    // }
 
     storedCtxHandleMap_.clear();
     ctxHandleMap_.clear();

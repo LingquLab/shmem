@@ -228,6 +228,50 @@ struct aclshmemi_udma_params_impl_t<T, signal_op_tag_t> {
     uint64_t signal;
 };
 
+enum class URMAOPCODE {
+    WRITE               = 3,
+    WRITE_WITH_NOTIFY   = 5,
+};
+
+struct HcclAiRMAWQ {
+    uint32_t jettyId;
+    uint64_t sqVA;     // SQE在HBM上起始地址
+    uint32_t wqeSize;  // 一个WQEBB占用内存大小（64B）
+    uint32_t sqDepth;  // 可用的WQEBB个数
+    uint64_t headAddr; // AIV无依赖
+    uint64_t tailAddr; // AIV无依赖
+    uint64_t dbAddr;   // JFSDoorBell地址
+    uint32_t tp_id;
+    uint8_t rmtEid[16];
+    uint32_t rmtObjId; // rmtTokenID
+    uint32_t rmtTokenValue;
+    uint32_t localTokenId;
+};
+
+struct HcclAiRMACQ {
+    uint32_t jfcId;
+    uint64_t cqVA;    // CQE在HBM上起始地址
+    uint32_t cqeSize; // 一个CQE占用内存大小（64B）
+    uint32_t cqDepth; // 可用的CQE个数
+    uint64_t headAddr;
+    uint64_t tailAddr;
+    uint64_t dbAddr; // JFCDoorBell地址
+};
+
+typedef struct {
+    uint64_t localAddr;
+    uint64_t remoteAddr;
+    uint32_t messageLen;
+    uint32_t dstRank;
+    URMAOPCODE opcode;
+} wqe_desc_t;
+
+__aicore__ inline void simt_lb(
+    __ubuf__ wqe_desc_t *wqe_desc_arr,
+    uint32_t wqe_count,
+    __gm__ HcclAiRMACQ *jettys,
+    int rank_num, int port_num, int jetty_num);
+
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
 using aclshmemi_udma_params_t = aclshmemi_udma_params_impl_t<T, typename aclshmemi_op_category_t<OP_CODE>::type>;
 

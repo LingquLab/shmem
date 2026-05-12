@@ -22,6 +22,9 @@
 #include <sstream>
 #include "nlohmann/json.hpp"
 
+// 0 means fullmesh, 1 means clos
+static uint32_t ACLSHMEM_TOPO_TYPE = 0;
+
 namespace shm {
 namespace transport {
 

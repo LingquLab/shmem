@@ -21,6 +21,7 @@
 #include "device_jetty_manager.h"
 
 constexpr uint8_t RNR_RETRY_COUNT_DEFAULT = 7;
+constexpr int JETTY_NUM = 2;
 
 namespace shm {
 namespace transport {
@@ -175,7 +176,7 @@ std::vector<uint32_t> DeviceJettyManager::CollectUsedLocalEids() const noexcept
 {
     std::set<uint32_t> eidSet;
     for (const auto& routeEntry : peerLocalEidMap_) {
-        if (routeEntry.first == rankId_) {
+        if ((routeEntry.first % rankCount_) == rankId_) {
             continue;
         }
         eidSet.insert(routeEntry.second);
@@ -186,12 +187,12 @@ std::vector<uint32_t> DeviceJettyManager::CollectUsedLocalEids() const noexcept
 uint32_t DeviceJettyManager::GetFallbackLocalEid() const noexcept
 {
     if (!peerLocalEidMap_.empty()) {
-        uint32_t fallbackEid = std::next((peerLocalEidMap_.begin()))->second;
+        uint32_t fallbackEid = (peerLocalEidMap_.begin())->second;
         SHM_LOG_INFO("Select fallback local EID from peer route map: " << fallbackEid);
         return fallbackEid;
     }
     if (!ctxHandleMap_.empty()) {
-        uint32_t fallbackEid = std::next((ctxHandleMap_.begin()))->first;
+        uint32_t fallbackEid = (ctxHandleMap_.begin())->first;
         SHM_LOG_INFO("Select fallback local EID from ctx handle map: " << fallbackEid);
         return fallbackEid;
     }
@@ -252,6 +253,7 @@ Result DeviceJettyManager::JFCCreate(PerEidJettyState& state) noexcept
     state.localCq.dbAddr = state.cqInfo.out.swdbAddr;
 
     SHM_LOG_INFO("Cq create success, eidIndex = " << state.eidIndex);
+    std::cout << "[ZZZ TEST] Cq create success, cq id = " << state.cqInfo.out.id << std::endl;
     return ACLSHMEM_SUCCESS;
 }
 
@@ -309,6 +311,7 @@ Result DeviceJettyManager::JettyCreate(PerEidJettyState& state) noexcept
     state.localWq.amoAddr = reinterpret_cast<uintptr_t>(state.amoAddr);
 
     SHM_LOG_INFO("Qp create success, eidIndex = " << state.eidIndex);
+    std::cout << "[ZZZ TEST] Qp create success, jetty id = " << state.qpCreateInfo_.ub.id << std::endl;
     return ACLSHMEM_SUCCESS;
 }
 
@@ -423,6 +426,7 @@ Result DeviceJettyManager::Startup() noexcept
         return ACLSHMEM_INNER_ERROR;
     }
 
+    // Choose Eids Could be Used.
     for (uint32_t eidIndex : CollectUsedLocalEids()) {
         auto ctxIt = ctxHandleMap_.find(eidIndex);
         auto tokenIt = tokenIdHandleMap_.find(eidIndex);
