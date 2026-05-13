@@ -23,7 +23,13 @@
 #include "nlohmann/json.hpp"
 
 // 0 means fullmesh, 1 means clos
-static uint32_t ACLSHMEM_TOPO_TYPE = 0;
+enum ACLSHMEM_FIX_TOPO {
+    ACLSHMEM_ALL = 0,
+    ACLSHMEM_FULLMESH,
+    ACLSHMEM_CLOS
+};
+
+extern int FIX_TOPO_TYPE;
 
 namespace shm {
 namespace transport {

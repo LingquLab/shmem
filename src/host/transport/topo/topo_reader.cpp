@@ -16,6 +16,8 @@
 #include "shmemi_host_common.h"
 #include "topo_reader.h"
 
+int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH;
+
 namespace shm {
 namespace transport {
 
@@ -37,9 +39,8 @@ bool TopoReader::LoadJsonFile(const std::string& path, nlohmann::json& data)
 
 bool TopoReader::ParseRootInfo(RootInfo& out)
 {
-    nlohmann::json rootInfoClosJson;
-    if (LoadJsonFile(NEW_ROOTINFO_PATH, rootInfoClosJson)) {
-        SHM_LOG_INFO("We have NEW_ROOTINFO In Path, Use CLOS" << NEW_ROOTINFO_PATH);
+    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+        SHM_LOG_INFO("We Fix USE CLOS Port, No Need for FullMesh Ports. ");
         return true;
     }
 
@@ -129,27 +130,36 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
         return false;
     }
     SHM_LOG_INFO("Temporary rootinfo device_id offset inferred as " << out.device_id_offset);
-    // Means We use FULLMESH.
-    ACLSHMEM_TOPO_TYPE = 0;
     return true;
 }
 
 bool TopoReader::ParseNewRootInfo(RootInfo& out)
 {
+    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+        SHM_LOG_INFO("We Fix USE FullMesh Port, No Need for Clos Ports. ");
+        return true;
+    }
+
     nlohmann::json rootInfoJson;
     if (!LoadJsonFile(NEW_ROOTINFO_PATH, rootInfoJson)) {
-        SHM_LOG_ERROR("Failed to load rootinfo json from " << NEW_ROOTINFO_PATH);
+        if (!LoadJsonFile(ROOTINFO_PATH, rootInfoJson)) {
+            SHM_LOG_ERROR("Failed to load rootinfo json In ParseNewRootInfo. ");
+            return false;
+        }
+    }
+
+    if (!rootInfoJson.contains("topo_file_path") || !rootInfoJson["topo_file_path"].is_string()) {
+        SHM_LOG_ERROR("Topo file path not found in rootinfo.");
         return false;
     }
+    out.topo_file_path = rootInfoJson["topo_file_path"].get<std::string>();
 
     if (!rootInfoJson.contains("rank_list") || !rootInfoJson["rank_list"].is_array()) {
         SHM_LOG_ERROR("New_Rootinfo: rank_list not found.");
         return false;
     }
     const auto& rankListJson = rootInfoJson["rank_list"];
-
-    int rank_list_size = out.rank_list.size();
-    out.rank_list.reserve(rank_list_size + rankListJson.size());
+    out.rank_list.reserve(rankListJson.size());
     for (const auto& rankJson : rankListJson) {
         if (!rankJson.contains("device_id") || !rankJson.contains("local_id")) {
             continue;
@@ -162,7 +172,15 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
             return false;
         }
 
-        out.rank_list.push_back(rankInfo);
+        if (out.rank_list.empty()) {
+            out.device_id_offset = rankInfo.device_id;
+            std::cout << "This server's device_id_offset: " << out.device_id_offset << std::endl;
+        }
+
+        if (out.rank_list.size() < 8) {
+            out.rank_list.push_back(rankInfo);
+            out.deviceLocalIdMap[rankInfo.device_id] = rankInfo.local_id;
+        }
 
         // Build portEidMap: localId -> {port -> eidIndex}
         if (!rankJson.contains("level_list") || !rankJson["level_list"].is_array() || rankJson["level_list"].empty()) {
@@ -213,9 +231,6 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
         return false;
     }
     SHM_LOG_INFO("Temporary rootinfo device_id offset inferred as " << out.device_id_offset);
-    
-    // Means We use CLOS.
-    ACLSHMEM_TOPO_TYPE = 1;
     return true;
 }
 
@@ -241,8 +256,7 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
     const auto& edgeListJson = topoInfoJson["edge_list"];
     out.edge_list.reserve(edgeListJson.size());
 
-
-    if (ACLSHMEM_TOPO_TYPE == 0) {
+    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
         SHM_LOG_INFO("We Select FULLMESH Edges.");
         for (const auto& edgeObj : edgeListJson) {
             if (!edgeObj.contains("local_a") || !edgeObj.contains("local_b")) {
@@ -263,11 +277,13 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
 
             out.edge_list.push_back(std::move(edge));
         }
-    } else {
+    }
+
+    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
         SHM_LOG_INFO("We Select CLOS Edges.");
         for (const auto& edgeObj : edgeListJson) {
             if (!edgeObj.contains("local_a")
-                || edgeObj["net_layer"].get<std::int32_t>() != 0
+                || edgeObj["net_layer"].get<std::int32_t>() != 1
                 || edgeObj["topo_type"].get<std::string>() != "CLOS") {
                 continue;
             }

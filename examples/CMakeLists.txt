@@ -121,9 +121,9 @@ function(aclshmem_add_collective_example NAME)
     )
     target_link_options(${NAME}_kernel PRIVATE --cce-fatobj-link ${CCE_AICORE_ARCH_VEC} ${SANITIZER_FLAGS})
     if(USE_EXAMPLES)
-        add_executable(ubmem_test main.cpp)
-        target_compile_options(ubmem_test PRIVATE ${CMAKE_CPP_COMPILE_OPTIONS})
-        target_include_directories(ubmem_test PRIVATE 
+        add_executable(udma_crosspod_test main.cpp)
+        target_compile_options(udma_crosspod_test PRIVATE ${CMAKE_CPP_COMPILE_OPTIONS})
+        target_include_directories(udma_crosspod_test PRIVATE 
             ${PROJECT_SOURCE_DIR}/include
             ${PROJECT_SOURCE_DIR}/3rdparty/catlass/examples/common
             ${PROJECT_SOURCE_DIR}/examples/${NAME}
@@ -137,8 +137,8 @@ function(aclshmem_add_collective_example NAME)
             ${PROJECT_SOURCE_DIR}/src/host/mem/heap
             ${MPI_INCLUDE_PATH}
         )
-        target_link_libraries(ubmem_test PRIVATE shmem ${NAME}_kernel)
-        target_compile_options(ubmem_test PRIVATE ${MPI_CXX_COMPILE_FLAGS})
+        target_link_libraries(udma_crosspod_test PRIVATE shmem ${NAME}_kernel)
+        target_compile_options(udma_crosspod_test PRIVATE ${MPI_CXX_COMPILE_FLAGS})
     endif()
 
     if(PYEXPAND_EXAMPLE AND ${NAME} IN_LIST PYEXPAND_SUPPORTED_TORCH)
