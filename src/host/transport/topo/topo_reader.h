@@ -22,15 +22,21 @@
 #include <sstream>
 #include "nlohmann/json.hpp"
 
-// 0 means fullmesh, 1 means clos
 enum ACLSHMEM_FIX_TOPO {
     ACLSHMEM_ALL = 0,
     ACLSHMEM_FULLMESH,
     ACLSHMEM_CLOS
 };
 
+enum ACLSHMEM_CLOS_TYPE {
+    CLOS_PG = 0,
+    CLOS_SINGLE,
+};
+
 extern int FIX_TOPO_TYPE;
+extern int FIX_CLOS_TYPE;
 extern int PORT_NUM;
+extern int EID_NUM;
 
 namespace shm {
 namespace transport {

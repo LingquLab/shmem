@@ -16,9 +16,11 @@
 #include "shmemi_host_common.h"
 #include "topo_reader.h"
 
-int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH;
-// int PORT_NUM = FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS ? 8 : 1;
+// ACLSHMEM_FULLMESH || ACLSHMEM_CLOS || ACLSHMEM_ALL
+int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS;
+int FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_PG;
 int PORT_NUM = 8;
+int EID_NUM = 1;
 
 namespace shm {
 namespace transport {
@@ -41,7 +43,7 @@ bool TopoReader::LoadJsonFile(const std::string& path, nlohmann::json& data)
 
 bool TopoReader::ParseRootInfo(RootInfo& out)
 {
-    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
         SHM_LOG_INFO("We Fix USE CLOS Port, No Need for FullMesh Ports. ");
         return true;
     }
@@ -137,13 +139,16 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
 
 bool TopoReader::ParseNewRootInfo(RootInfo& out)
 {
-    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
         SHM_LOG_INFO("We Fix USE FullMesh Port, No Need for Clos Ports. ");
         return true;
     }
 
     nlohmann::json rootInfoJson;
+    FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_SINGLE;
     if (!LoadJsonFile(NEW_ROOTINFO_PATH, rootInfoJson)) {
+        // Use specfic CLOS Port
+        FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_PG;
         if (!LoadJsonFile(ROOTINFO_PATH, rootInfoJson)) {
             SHM_LOG_ERROR("Failed to load rootinfo json In ParseNewRootInfo. ");
             return false;

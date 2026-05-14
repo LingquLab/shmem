@@ -374,10 +374,23 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<uint32_t> localIdList(rankCount);
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
-    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM, INVALID_EID_INDEX);
-    // ctxHandle 实际上用的都是同一个
+    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+        PORT_NUM = 1;
+        EID_NUM = 1;
+    } else if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+        if (FIX_CLOS_TYPE == ACLSHMEM_CLOS_TYPE::CLOS_PG) {
+            PORT_NUM = 8;
+            EID_NUM = 1;
+        } else {
+            PORT_NUM = 1;
+            EID_NUM = 8;
+        }
+    }
+
+    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM * EID_NUM, INVALID_EID_INDEX);
+    // ctxHandle PG模式用同一个，SINGLE模式用不同的
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
-        for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
+        for (uint32_t portIdx = 0; portIdx < PORT_NUM * EID_NUM; ++portIdx) {
             if (peer == rankId_) {
                 continue;
             }
