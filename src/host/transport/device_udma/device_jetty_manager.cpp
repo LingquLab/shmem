@@ -325,18 +325,16 @@ Result DeviceJettyManager::JettyCreate(PerEidJettyState& state) noexcept
 bool DeviceJettyManager::BuildLocalQpPublishByEid(
     std::vector<QpImportInfoT>& qpImportByEid, std::vector<QpKeyT>& qpKeyByEid) const noexcept
 {
-    qpImportByEid.assign(eidCount_ * PORT_NUM, QpImportInfoT{});
-    qpKeyByEid.assign(eidCount_ * PORT_NUM, QpKeyT{});
+    qpImportByEid.assign(eidCount_, QpImportInfoT{});
+    qpKeyByEid.assign(eidCount_, QpKeyT{});
     for (const auto& stateEntry : jettyStateMap_) {
         const auto& state = stateEntry.second;
         if (state.eidIndex >= eidCount_) {
             SHM_LOG_ERROR("EID index out of range when publishing qp info: " << state.eidIndex);
             return false;
         }
-        uint32_t importIdx = state.eidIndex + state.portIdx;
+        uint32_t importIdx = state.eidIndex;
         std::cout << "qpImportByEid state.eidIndex: " << state.eidIndex << std::endl;
-        std::cout << "qpImportByEid state.portIdx: " << state.portIdx << std::endl;
-        std::cout << "qpImportByEid local index: " << importIdx << std::endl;
         qpImportByEid[importIdx].in.ub.mode = JettyImportMode::JETTY_IMPORT_MODE_NORMAL;
         qpImportByEid[importIdx].in.ub.tokenValue = TOKEN_VALUE; // same as qpCreateattr.ub.tokenValue
         qpImportByEid[importIdx].in.ub.policy = JettyGrpPolicy::JETTY_GRP_POLICY_RR;
@@ -356,46 +354,45 @@ Result DeviceJettyManager::JettyImport() noexcept
         BuildLocalQpPublishByEid(localQpImportByEid, localQpKeyByEid), "Build local qp publish info failed.",
         ACLSHMEM_INNER_ERROR);
     
-    uint32_t localJettyNum = eidCount_ * PORT_NUM;
-    std::vector<QpImportInfoT> allQpImportByEid(rankCount_ * localJettyNum);
-    std::vector<QpKeyT> allQpKeyByEid(rankCount_ * localJettyNum);
+    std::vector<QpImportInfoT> allQpImportByEid(rankCount_ * eidCount_);
+    std::vector<QpKeyT> allQpKeyByEid(rankCount_ * eidCount_);
     g_boot_handle.allgather(
-        localQpImportByEid.data(), allQpImportByEid.data(), sizeof(QpImportInfoT) * localJettyNum, &g_boot_handle);
-    g_boot_handle.allgather(localQpKeyByEid.data(), allQpKeyByEid.data(), sizeof(QpKeyT) * localJettyNum, &g_boot_handle);
+        localQpImportByEid.data(), allQpImportByEid.data(), sizeof(QpImportInfoT) * eidCount_, &g_boot_handle);
+    g_boot_handle.allgather(localQpKeyByEid.data(), allQpKeyByEid.data(), sizeof(QpKeyT) * eidCount_, &g_boot_handle);
 
     // 每个jetty总共还是需要import (rankCount_ - 1)个，只是需要portIdx对应
-    for (auto& stateEntry : jettyStateMap_) {
-        auto& state = stateEntry.second;
+    // for (auto& stateEntry : jettyStateMap_) {
+    for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+        // auto& state = stateEntry.second;
         // 选择Jetty Import 对端哪个Jetty
         for (uint32_t peer = 0; peer < rankCount_; ++peer) {
             if (peer == rankId_) {
                 continue;
             }
-            // auto localRouteIt = peerLocalEidMap_.find(peer * localJettyNum + state.eidIndex + state.portIdx);
-            // if (localRouteIt == peerLocalEidMap_.end() || localRouteIt->second != state.eidIndex) {
-            //     continue;
-            // }
-            // auto remoteRouteIt = peerRemoteEidMap_.find(peer * localJettyNum + state.eidIndex + state.portIdx);
-            // if (remoteRouteIt == peerRemoteEidMap_.end()) {
-            //     SHM_LOG_ERROR("Missing remote route for peer " << peer);
-            //     return ACLSHMEM_INNER_ERROR;
-            // }
-            // uint32_t remoteEid = remoteRouteIt->second;
-            // if (remoteEid >= eidCount_) {
-            //     SHM_LOG_ERROR("Remote EID index out of range for peer " << peer << ": " << remoteEid);
-            //     return ACLSHMEM_INNER_ERROR;
-            // }
+            auto localRouteIt = peerLocalEidMap_.find(peer * PORT_NUM + portIdx);
+            if (localRouteIt == peerLocalEidMap_.end()) {
+                continue;
+            }
+            auto& state = jettyStateMap_.at(localRouteIt->second);
+            auto remoteRouteIt = peerRemoteEidMap_.find(peer * PORT_NUM + portIdx);
+            if (remoteRouteIt == peerRemoteEidMap_.end()) {
+                SHM_LOG_ERROR("Missing remote route for peer " << peer);
+                return ACLSHMEM_INNER_ERROR;
+            }
+            uint32_t remoteEid = remoteRouteIt->second;
+            if (remoteEid >= eidCount_) {
+                SHM_LOG_ERROR("Remote EID index out of range for peer " << peer << ": " << remoteEid);
+                return ACLSHMEM_INNER_ERROR;
+            }
 
             // Remote Eid prepared in OpenDevice
-            uint32_t portFix = state.eidIndex + state.portIdx;
-            std::cout << "Try to import " << portFix << " All Jettys." << std::endl;
-            QpImportInfoT qpImportInfo = allQpImportByEid[peer * localJettyNum + portFix];
-            qpImportInfo.in.key = allQpKeyByEid[peer * localJettyNum + portFix];
+            std::cout << "Try to import " << remoteEid << " All Jettys." << std::endl;
+            QpImportInfoT qpImportInfo = allQpImportByEid[peer * eidCount_ + remoteEid];
+            qpImportInfo.in.key = allQpKeyByEid[peer * eidCount_ + remoteEid];
             int ret = DlHccpV2Api::RaCtxQpImport(state.ctxHandle, &qpImportInfo, &state.remoteQpHandleList[peer]);
             if (ret != 0) {
                 SHM_LOG_ERROR(
-                    "Qp import failed, eidIndex: " << state.eidIndex << " rankId: " << peer
-                                                   << " portFix: " << portFix << " ret: " << ret);
+                    "Qp import failed, eidIndex: " << state.eidIndex << " rankId: " << peer << " ret: " << ret);
                 return ACLSHMEM_INNER_ERROR;
             }
 
@@ -445,37 +442,31 @@ Result DeviceJettyManager::Startup() noexcept
     // Choose Eids Could be Used.
     // 每个被选用的Eid，Local创建PORT_NUM个Jetty, 记录在jettyStateMap_中
 
-    // FULLMESH场景 eidIndex 有7个
-    // CLOS GP场景 eidIndex 就1个, 需要循环创建Jetty
-    // CLOS SINGLE场景，eidIndex有 8个, 只需要创建一次Jetty
+    // CLOS SINGLE场景，eidIndex有 8个, 每个Eid只需要创建一次Jetty
     for (uint32_t eidIndex : CollectUsedLocalEids()) {
-        for (uint32_t portIdx = 0; portIdx < PORT_NUM; portIdx++) {
-            std::cout << "eidCount_ : " << eidCount_<< std::endl;
-            std::cout << "eidIndex : " << eidIndex << std::endl;
-            std::cout << "ctxHandleMap_.size() : " << ctxHandleMap_.size() << std::endl;
-            std::cout << "tokenIdHandleMap_.size() : " << tokenIdHandleMap_.size() << std::endl;
+        std::cout << "eidIndex : " << eidIndex << std::endl;
+        std::cout << "ctxHandleMap_.size() : " << ctxHandleMap_.size() << std::endl;
+        std::cout << "tokenIdHandleMap_.size() : " << tokenIdHandleMap_.size() << std::endl;
 
-            auto ctxIt = ctxHandleMap_.find(eidIndex);
-            auto tokenIt = tokenIdHandleMap_.find(eidIndex);
-            if (ctxIt == ctxHandleMap_.end() || tokenIt == tokenIdHandleMap_.end()) {
-                SHM_LOG_ERROR("Missing ctxHandle or tokenIdHandle for EID index " << eidIndex);
-                return ACLSHMEM_INNER_ERROR;
-            }
-
-            auto& state = jettyStateMap_[eidIndex * PORT_NUM + portIdx];
-            state.eidIndex = eidIndex;
-            state.portIdx = portIdx;
-            state.ctxHandle = ctxIt->second;
-            state.tokenIdHandle = tokenIt->second;
-            state.remoteQpHandleList.assign(rankCount_, nullptr);
-            state.tpnList.assign(rankCount_, 0);
-
-            SHM_VALIDATE_RETURN(JFCCreate(state) == 0, "Create JFC failed.", ACLSHMEM_INNER_ERROR);
-            SHM_VALIDATE_RETURN(JettyCreate(state) == 0, "Create Jetty failed.", ACLSHMEM_INNER_ERROR);
-
-            std::cout << "[DeviceJettyManager] Create EidIndex " << eidIndex
-                        << " PortIndex " << portIdx << " Jetty !" << std::endl;
+        auto ctxIt = ctxHandleMap_.find(eidIndex);
+        auto tokenIt = tokenIdHandleMap_.find(eidIndex);
+        if (ctxIt == ctxHandleMap_.end() || tokenIt == tokenIdHandleMap_.end()) {
+            SHM_LOG_ERROR("Missing ctxHandle or tokenIdHandle for EID index " << eidIndex);
+            return ACLSHMEM_INNER_ERROR;
         }
+
+        auto& state = jettyStateMap_[eidIndex];
+        state.eidIndex = eidIndex;
+        // state.portIdx = portIdx;
+        state.ctxHandle = ctxIt->second;
+        state.tokenIdHandle = tokenIt->second;
+        state.remoteQpHandleList.assign(rankCount_, nullptr);
+        state.tpnList.assign(rankCount_, 0);
+
+        SHM_VALIDATE_RETURN(JFCCreate(state) == 0, "Create JFC failed.", ACLSHMEM_INNER_ERROR);
+        SHM_VALIDATE_RETURN(JettyCreate(state) == 0, "Create Jetty failed.", ACLSHMEM_INNER_ERROR);
+
+        std::cout << "[DeviceJettyManager] Create EidIndex " << eidIndex << " Jetty !" << std::endl;
     }
 
     if (jettyStateMap_.empty()) {
@@ -606,6 +597,7 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
         PrintEidRaw(localEidByEid[eidEntry.first].raw);
     }
 
+    std::cout << "Total eidCount_: " << eidCount_ << std::endl;
     std::vector<ACLSHMEMUBmemInfo> allMemByEid(rankCount_ * eidCount_);
     std::vector<HccpEid> allEidByEid(rankCount_ * eidCount_);
     g_boot_handle.allgather(
@@ -636,7 +628,7 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
     const auto fallbackStateIt = jettyStateMap_.find(fallbackLocalEid);
 
     // 先填入所有信息到host结构体: copyInfo, Fillxxx全是往copyInfo填的
-    int portIdx = PORT_NUM - 1;
+    int portIdx = 1;
     for (uint32_t rank = 0; rank < rankCount_; ++rank) {
         uint32_t localEid = fallbackLocalEid;
         uint32_t remoteEid = fallbackLocalEid;
@@ -653,7 +645,7 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
 
         // 原本find不到，走fallbackStateIt传入值；现在不用fallbackStateIt，直接find.
         // 强制选portIdx的jetty传到device侧
-        auto stateIt = jettyStateMap_.find(localEid * PORT_NUM + portIdx);
+        auto stateIt = jettyStateMap_.find(localEid);
         if (stateIt == jettyStateMap_.end()) {
             SHM_LOG_ERROR("Missing local jetty state for EID index " << localEid);
             return ACLSHMEM_INNER_ERROR;

@@ -119,6 +119,7 @@ Result UdmaTransportManager::RegisterMemoryRegion(const TransportMemoryRegion& m
 
         void* lmemHandle = nullptr;
         auto ret = shm::DlHccpV2Api::RaCtxLmemRegister(ctxHandle, &mrInfo, &lmemHandle);
+        std::cout << "[UdmaTransportManager] Local Register MR: " << lmemHandle << std::endl;
         if (ret != 0) {
             SHM_LOG_ERROR("Failed to register the memory region for EID index " << eidIndex << ", ret = " << ret);
             return ACLSHMEM_INNER_ERROR;
@@ -374,18 +375,8 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<uint32_t> localIdList(rankCount);
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
-    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
-        PORT_NUM = 1;
-        EID_NUM = 1;
-    } else if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
-        if (FIX_CLOS_TYPE == ACLSHMEM_CLOS_TYPE::CLOS_PG) {
-            PORT_NUM = 8;
-            EID_NUM = 1;
-        } else {
-            PORT_NUM = 1;
-            EID_NUM = 8;
-        }
-    }
+    EID_NUM = 1;
+    PORT_NUM = 2;
 
     std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM * EID_NUM, INVALID_EID_INDEX);
     // ctxHandle PG模式用同一个，SINGLE模式用不同的
@@ -441,7 +432,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             if (peer == rankId_) {
                 continue;
             }
-            int32_t remoteRoute = allRouteByPeer[peer * PORT_NUM * rankCount + rankId_ * PORT_NUM + portIdx];
+            int32_t remoteRoute = allRouteByPeer[peer * rankCount * PORT_NUM + rankId_ * PORT_NUM + portIdx];
             if (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_) {
                 SHM_LOG_ERROR(
                     "Invalid remote EID route for peer rank "
