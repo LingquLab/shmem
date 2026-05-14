@@ -17,6 +17,8 @@
 #include "topo_reader.h"
 
 int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH;
+// int PORT_NUM = FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS ? 8 : 1;
+int PORT_NUM = 8;
 
 namespace shm {
 namespace transport {

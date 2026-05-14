@@ -29,6 +29,7 @@ namespace device {
 
 struct PerEidJettyState {
     uint32_t eidIndex{0};
+    uint32_t portIdx{0};
     void* ctxHandle{nullptr};
     void* tokenIdHandle{nullptr};
     void* chanHandle{nullptr};

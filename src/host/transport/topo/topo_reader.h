@@ -30,6 +30,7 @@ enum ACLSHMEM_FIX_TOPO {
 };
 
 extern int FIX_TOPO_TYPE;
+extern int PORT_NUM;
 
 namespace shm {
 namespace transport {
