@@ -257,6 +257,7 @@ Result UdmaTransportManager::AsyncConnect()
         localMrByEid.data(), allMrRegInfo.data(), static_cast<uint64_t>(sizeof(ExchangedMrInfo) * maxMrCount),
         &g_boot_handle);
 
+    // 每个连接导入对应EidIndex的UDMA Segment
     memoryHandleList_.resize(rankCount_ * PORT_NUM);
     for (uint32_t peer = 0; peer < rankCount_; ++peer) {
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
@@ -264,15 +265,14 @@ Result UdmaTransportManager::AsyncConnect()
                 continue;
             }
 
-            int handleIdx = peer * PORT_NUM + portIdx;
-            auto ctxIt = ctxHandleMap_.find(handleIdx);
+            auto ctxIt = ctxHandleMap_.find(peer * PORT_NUM + portIdx);
             void* ctxHandle = (ctxIt != ctxHandleMap_.end()) ? ctxIt->second : nullptr;
             if (ctxHandle == nullptr) {
                 SHM_LOG_ERROR("Failed to find ctxHandle for peer " << peer);
                 return ACLSHMEM_INNER_ERROR;
             }
 
-            auto remoteEidIt = peerRemoteEidIndexMap_.find(handleIdx);
+            auto remoteEidIt = peerRemoteEidIndexMap_.find(peer * PORT_NUM + portIdx);
             if (remoteEidIt == peerRemoteEidIndexMap_.end()) {
                 SHM_LOG_ERROR("Failed to find remote EID route for peer " << peer);
                 return ACLSHMEM_INNER_ERROR;
@@ -293,6 +293,7 @@ Result UdmaTransportManager::AsyncConnect()
                 return ACLSHMEM_INNER_ERROR;
             }
 
+            std::cout << "Import peer: " << peer << ", portIdx: " << portIdx << ", eidIndex: " << remoteEidIndex << " MR. " << std::endl;
             const RegMemResultInfo& mr = remoteMrInfo->mr;
 
             struct MrImportInfoT mrImportInfo = {};
@@ -306,7 +307,7 @@ Result UdmaTransportManager::AsyncConnect()
                 SHM_LOG_ERROR("Failed to import remote memory for peer " << peer << ", ret = " << ret);
                 return ACLSHMEM_INNER_ERROR;
             }
-            memoryHandleList_[handleIdx] = rmemHandle;
+            memoryHandleList_[peer * PORT_NUM + portIdx] = rmemHandle;
         }
     }
     std::cout << "[UdmaTransportManager::AsyncConnect] Register " << memoryHandleList_.size() << " remote MRs" << std::endl;
@@ -331,7 +332,6 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
         SHM_LOG_ERROR("Failed to parse the rootinfo file.");
         return false;
     }
-    std::cout << "[Important !!] Our available Eids: " << std::endl;
     PrintRootInfo(rootInfo);
 
     if (!TopoReader::ParseTopoInfo(rootInfo.topo_file_path, topoInfo)) {
@@ -375,20 +375,21 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<uint32_t> localIdList(rankCount);
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
-    EID_NUM = 1;
-    PORT_NUM = 2;
+    // 决定Total连接数
+    PORT_NUM = CONNECT_NUM * eidCount_;
 
-    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM * EID_NUM, INVALID_EID_INDEX);
-    // ctxHandle PG模式用同一个，SINGLE模式用不同的
+    // Start Create Urma Channel
+    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM, INVALID_EID_INDEX);
+    // 每个eid要创建PORT_NUM个连接
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
-        for (uint32_t portIdx = 0; portIdx < PORT_NUM * EID_NUM; ++portIdx) {
+        for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
             if (peer == rankId_) {
                 continue;
             }
             uint32_t eidIndex = 0;
             std::array<uint8_t, 16> eidRaw{};
             uint32_t peerLocalId = localIdList[peer];
-            uint32_t peerPortId = portIdx;
+            uint32_t peerPortId = portIdx / CONNECT_NUM;   // 直接决定选哪个Eid
 
             // Choose one port, prepare for one connection
             if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
@@ -441,7 +442,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
                 return false;
             }
             peerRemoteEidIndexMap_[peer * PORT_NUM + portIdx] = static_cast<uint32_t>(remoteRoute);
-            std::cout << "[TopoReader] peer connect to me with eidIndex: " << remoteRoute << std::endl;
+            std::cout << "[TopoReader] peer " << peer << ", portIdx: " << portIdx << " connect to me with eidIndex: " << remoteRoute << std::endl;
         }
     }
 
