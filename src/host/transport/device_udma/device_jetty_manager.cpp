@@ -157,11 +157,12 @@ bool DeviceJettyManager::ReserveUdmaInfoSpace() noexcept
         return true;
     }
 
-    constexpr uint32_t qpNum = 1;
+    uint32_t qpNum = PORT_NUM;
     auto wqSize = sizeof(ACLSHMEMUDMAWQCtx) * qpNum;
     auto cqSize = sizeof(ACLSHMEMUDMACqCtx) * qpNum;
     auto oneQpSize = 2U * (wqSize + cqSize) + sizeof(ACLSHMEMUBmemInfo) * qpNum; // 2 means (sq + rq) (scq + rcq)
     udmaInfoSize_ = sizeof(ACLSHMEMAIVUDMAInfo) + oneQpSize * rankCount_;
+    udmaInfoSize_ += (sizeof(HcclAIVUDMAJettyInfo) * rankCount_ * PORT_NUM);    // total local jettys[]
 
     SHM_VALIDATE_RETURN(
         aclrtMalloc(&udmaInfo_, udmaInfoSize_, ACL_MEM_MALLOC_HUGE_FIRST) == 0,
@@ -635,7 +636,7 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
         return ACLSHMEM_INNER_ERROR;
     }
     // construct udma info in host
-    constexpr uint32_t qpNum = 1;
+    uint32_t qpNum = PORT_NUM;
     std::vector<uint8_t> udmaInfoBuffer(udmaInfoSize_, 0);
     auto copyInfo = reinterpret_cast<ACLSHMEMAIVUDMAInfo*>(udmaInfoBuffer.data());
     copyInfo->qpNum = qpNum;
@@ -647,52 +648,52 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
 
     // jettyStateMap_ 为 rankCount_ * PORT_NUM 层级
     // 目前强行选择某一个连接的jetty传到device侧
-    int portIdx = 0;
-
     for (uint32_t rank = 0; rank < rankCount_; ++rank) {
         if (rank == rankId_) {
             continue;
         }
-        uint32_t localEid = 0;
-        uint32_t remoteEid = 0;
-        if (rank != rankId_) {
-            auto localRouteIt = peerLocalEidMap_.find(rank * PORT_NUM + portIdx);
-            auto remoteRouteIt = peerRemoteEidMap_.find(rank * PORT_NUM + portIdx);
-            if (localRouteIt == peerLocalEidMap_.end() || remoteRouteIt == peerRemoteEidMap_.end()) {
-                SHM_LOG_ERROR("Missing route for peer rank " << rank);
+        for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
+            uint32_t localEid = 0;
+            uint32_t remoteEid = 0;
+            if (rank != rankId_) {
+                auto localRouteIt = peerLocalEidMap_.find(rank * PORT_NUM + portIdx);
+                auto remoteRouteIt = peerRemoteEidMap_.find(rank * PORT_NUM + portIdx);
+                if (localRouteIt == peerLocalEidMap_.end() || remoteRouteIt == peerRemoteEidMap_.end()) {
+                    SHM_LOG_ERROR("Missing route for peer rank " << rank);
+                    return ACLSHMEM_INNER_ERROR;
+                }
+                localEid = localRouteIt->second;
+                remoteEid = remoteRouteIt->second;
+            }
+
+            // 原本find不到，走fallbackStateIt传入值；现在不用fallbackStateIt，直接find.
+            // 强制选portIdx的jetty传到device侧, 访问本卡的jetty也填了，是fallback逻辑的不关心的值
+            auto stateIt = jettyStateMap_.find(rank * PORT_NUM + portIdx);
+            if (stateIt == jettyStateMap_.end()) {
+                SHM_LOG_ERROR("Missing local jetty state for EID index " << localEid);
                 return ACLSHMEM_INNER_ERROR;
             }
-            localEid = localRouteIt->second;
-            remoteEid = remoteRouteIt->second;
-        }
+            auto& state = stateIt->second;
 
-        // 原本find不到，走fallbackStateIt传入值；现在不用fallbackStateIt，直接find.
-        // 强制选portIdx的jetty传到device侧, 访问本卡的jetty也填了，是fallback逻辑的不关心的值
-        auto stateIt = jettyStateMap_.find(rank * PORT_NUM + portIdx);
-        if (stateIt == jettyStateMap_.end()) {
-            SHM_LOG_ERROR("Missing local jetty state for EID index " << localEid);
-            return ACLSHMEM_INNER_ERROR;
-        }
-        auto& state = stateIt->second;
+            FillUdmaWq(state.localWq, ((ACLSHMEMUDMAWQCtx*)copyInfo->sqPtr)[rank * PORT_NUM + portIdx]);
+            FillUdmaWq(state.localWq, ((ACLSHMEMUDMAWQCtx*)copyInfo->rqPtr)[rank * PORT_NUM + portIdx]);
+            FillUdmaCq(state.localCq, ((ACLSHMEMUDMACqCtx*)copyInfo->scqPtr)[rank * PORT_NUM + portIdx]);
+            FillUdmaCq(state.localCq, ((ACLSHMEMUDMACqCtx*)copyInfo->rcqPtr)[rank * PORT_NUM + portIdx]);
 
-        FillUdmaWq(state.localWq, ((ACLSHMEMUDMAWQCtx*)copyInfo->sqPtr)[rank]);
-        FillUdmaWq(state.localWq, ((ACLSHMEMUDMAWQCtx*)copyInfo->rqPtr)[rank]);
-        FillUdmaCq(state.localCq, ((ACLSHMEMUDMACqCtx*)copyInfo->scqPtr)[rank]);
-        FillUdmaCq(state.localCq, ((ACLSHMEMUDMACqCtx*)copyInfo->rcqPtr)[rank]);
-
-        ACLSHMEMUBmemInfo memInfo{};
-        if (rank == rankId_) {
-            auto localMemIt = localMemInfoMap_.find(localEid);
-            if (localMemIt != localMemInfoMap_.end()) {
-                memInfo = localMemIt->second;
+            ACLSHMEMUBmemInfo memInfo{};
+            if (rank == rankId_) {
+                auto localMemIt = localMemInfoMap_.find(localEid);
+                if (localMemIt != localMemInfoMap_.end()) {
+                    memInfo = localMemIt->second;
+                }
+            } else {
+                memInfo = allMemByEid[rank * eidCount_ + remoteEid];
+                memInfo.tpn = state.tpnList[rank];
             }
-        } else {
-            memInfo = allMemByEid[rank * eidCount_ + remoteEid];
-            memInfo.tpn = state.tpnList[rank];
+            FillUdmaMem(memInfo, ((ACLSHMEMUBmemInfo*)copyInfo->memPtr)[rank * PORT_NUM + portIdx]);
+            ((ACLSHMEMUBmemInfo*)copyInfo->memPtr)[rank * PORT_NUM + portIdx].eidAddr =
+                (uint64_t)((HccpEid*)hccpEidDevice_ + rank * eidCount_ + remoteEid);
         }
-        FillUdmaMem(memInfo, ((ACLSHMEMUBmemInfo*)copyInfo->memPtr)[rank]);
-        ((ACLSHMEMUBmemInfo*)copyInfo->memPtr)[rank].eidAddr =
-            (uint64_t)((HccpEid*)hccpEidDevice_ + rank * eidCount_ + remoteEid);
     }
     PrintHostInfo(*copyInfo);
     // link position in device

@@ -64,6 +64,21 @@ struct ACLSHMEMAIVUDMAInfo {
     uint64_t memPtr; /* pointer to memory region array of size [MAX_PE_NUM] */
 };
 
+struct HcclAIVUDMAJettyInfo {
+    uint32_t jettyId;
+    uint64_t sqVA;     // SQE在HBM上起始地址
+    uint32_t wqeSize;  // 一个WQEBB占用内存大小（64B）
+    uint32_t sqDepth;  // 可用的WQEBB个数
+    uint64_t headAddr; // AIV无依赖
+    uint64_t tailAddr; // AIV无依赖
+    uint64_t dbAddr;   // JFSDoorBell地址
+    uint32_t tp_id;
+    uint8_t rmtEid[16];
+    uint32_t rmtObjId; // rmtTokenID
+    uint32_t rmtTokenValue;
+    uint32_t localTokenId;
+};
+
 }  // namespace device
 }  // namespace transport
 }  // namespace shm

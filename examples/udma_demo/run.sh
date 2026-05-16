@@ -17,7 +17,7 @@ project_root="$(cd ${script_dir}/../../ && pwd)"
 export PROJECT_ROOT=${project_root}
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:$LD_LIBRARY_PATH
 
-export SHMEM_UID_SESSION_ID=141.61.133.109:18899
+export SHMEM_UID_SESSION_ID=141.61.52.179:18899
 export SHMEM_LOG_LEVEL=ERROR
 export SHMEM_LOG_TO_STDOUT=1
 cd ${PROJECT_ROOT}
@@ -27,8 +27,8 @@ echo "SHMEM_NODE_RANK   = $SHMEM_NODE_RANK"
 echo "MASTER_IP         = tcp://$SHMEM_UID_SESSION_ID"
 echo "==========================="
 
-n_pes=2
-g_npus=1
+n_pes=32
+g_npus=8
 pids=()
 
 LOG_DIR="log_20260508_crossPOD_${n_pes}p"
@@ -38,7 +38,7 @@ for local_pe in $(seq 0 $((g_npus - 1))); do
     global_pe=$((SHMEM_NODE_RANK * g_npus + local_pe))
     echo "Launch PE ${global_pe} ..."
 
-    LOG="${LOG_DIR}/mem_test_${n_pes}p_${global_pe}.txt"
+    LOG="${LOG_DIR}/mem_test_${n_pes}p_${global_pe}_node${SHMEM_NODE_RANK}.txt"
     ./build/bin/udma_crosspod_test ${n_pes} ${global_pe} tcp://${SHMEM_UID_SESSION_ID} ${g_npus} 0 0  $test_type > $LOG 2>&1 &
     pid=$!
     pids+=("$pid")
