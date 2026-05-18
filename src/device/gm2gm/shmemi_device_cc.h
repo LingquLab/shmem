@@ -79,11 +79,11 @@ ACLSHMEM_DEVICE void aclshmemi_barrier_core_soft()
 template<bool IS_AIV_ONLY>
 ACLSHMEM_DEVICE void aclshmemi_barrier_core()
 {
-#ifdef __CCE_AICORE_ENABLE_MIX__
+// #ifdef __CCE_AICORE_ENABLE_MIX__
     AscendC::SyncAll<IS_AIV_ONLY>();
-#else
-    aclshmemi_barrier_core_soft();
-#endif
+// #else
+//     aclshmemi_barrier_core_soft();
+// #endif
 }
 
 ACLSHMEM_DEVICE __gm__ aclshmemi_sync_bit *aclshmemi_get_team_sync_pool(aclshmem_team_t team_idx)
