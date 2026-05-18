@@ -18,9 +18,9 @@
 
 /**
  * The user needs to create sqs array and cqs array in advance.
- * sqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclAiRMAWQ)`.
- * cqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclAiRMACQ)`.
- * For details about struct HcclAiRMAWQ and HcclAiRMACQ, see `src/device/gm2gm/engine/shmemi_device_udma.h` .
+ * sqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclExternAiRMAWQ)`.
+ * cqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclExternAiRMACQ)`.
+ * For details about struct HcclExternAiRMAWQ and HcclExternAiRMACQ, see `src/device/gm2gm/engine/shmemi_device_udma.h` .
  */
 ACLSHMEM_DEVICE void get_sqs_and_cqs(GM_ADDR sqs, GM_ADDR cqs);
 

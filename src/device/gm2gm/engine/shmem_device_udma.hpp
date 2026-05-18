@@ -62,7 +62,7 @@ ACLSHMEM_DEVICE void get_sqs_and_cqs(GM_ADDR sqs, GM_ADDR cqs)
                 __gm__ ACLSHMEMUBmemInfo* remoteMemInfo =
                     (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + offset * sizeof(ACLSHMEMUBmemInfo));
 
-                __gm__ HcclAiRMAWQ* hcclAiRMAWQ = (__gm__ HcclAiRMAWQ*)(sqs + offset * sizeof(HcclAiRMAWQ));
+                __gm__ HcclExternAiRMAWQ* hcclAiRMAWQ = (__gm__ HcclExternAiRMAWQ*)(sqs + offset * sizeof(HcclExternAiRMAWQ));
                 hcclAiRMAWQ->jettyId = offset;
                 hcclAiRMAWQ->sqVA = qpCtxEntry->bufAddr;
                 hcclAiRMAWQ->wqeSize = (uint32_t)(1 << qpCtxEntry->baseBkShift);
@@ -81,7 +81,7 @@ ACLSHMEM_DEVICE void get_sqs_and_cqs(GM_ADDR sqs, GM_ADDR cqs)
                 hcclAiRMAWQ->rmtTokenValue = remoteMemInfo->rmtTokenValue;
                 hcclAiRMAWQ->localTokenId = 0; // NOTE: not use
 
-                __gm__ HcclAiRMACQ* hcclAiRMACQ = (__gm__ HcclAiRMACQ*)(cqs + offset * sizeof(HcclAiRMACQ));
+                __gm__ HcclExternAiRMACQ* hcclAiRMACQ = (__gm__ HcclExternAiRMACQ*)(cqs + offset * sizeof(HcclExternAiRMACQ));
                 hcclAiRMACQ->jfcId = offset;
                 hcclAiRMACQ->cqVA = cqCtxEntry->bufAddr;
                 hcclAiRMACQ->cqeSize = (uint32_t)(1 << cqCtxEntry->baseBkShift);

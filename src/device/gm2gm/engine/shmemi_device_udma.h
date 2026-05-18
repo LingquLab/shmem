@@ -233,7 +233,7 @@ enum class URMAOPCODE {
     WRITE_WITH_NOTIFY   = 5,
 };
 
-struct HcclAiRMAWQ {
+struct HcclExternAiRMAWQ {
     uint32_t jettyId;
     uint64_t sqVA;     // SQE在HBM上起始地址
     uint32_t wqeSize;  // 一个WQEBB占用内存大小（64B）
@@ -248,7 +248,7 @@ struct HcclAiRMAWQ {
     uint32_t localTokenId;
 };
 
-struct HcclAiRMACQ {
+struct HcclExternAiRMACQ {
     uint32_t jfcId;
     uint64_t cqVA;    // CQE在HBM上起始地址
     uint32_t cqeSize; // 一个CQE占用内存大小（64B）
@@ -269,7 +269,7 @@ typedef struct {
 __aicore__ inline void simt_lb(
     __ubuf__ wqe_desc_t *wqe_desc_arr,
     uint32_t wqe_count,
-    __gm__ HcclAiRMACQ *jettys,
+    __gm__ HcclExternAiRMACQ *jettys,
     int rank_num, int port_num, int jetty_num);
 
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
