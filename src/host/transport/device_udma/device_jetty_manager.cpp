@@ -162,7 +162,6 @@ bool DeviceJettyManager::ReserveUdmaInfoSpace() noexcept
     auto cqSize = sizeof(ACLSHMEMUDMACqCtx) * qpNum;
     auto oneQpSize = 2U * (wqSize + cqSize) + sizeof(ACLSHMEMUBmemInfo) * qpNum; // 2 means (sq + rq) (scq + rcq)
     udmaInfoSize_ = sizeof(ACLSHMEMAIVUDMAInfo) + oneQpSize * rankCount_;
-    udmaInfoSize_ += (sizeof(HcclAIVUDMAJettyInfo) * rankCount_ * PORT_NUM);    // total local jettys[]
 
     SHM_VALIDATE_RETURN(
         aclrtMalloc(&udmaInfo_, udmaInfoSize_, ACL_MEM_MALLOC_HUGE_FIRST) == 0,

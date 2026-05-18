@@ -24,6 +24,13 @@
 #define ACLSHMEM_UDMA_SUPPORTED 0
 #endif
 
+// Temporarily support multi-qp
+constexpr uint32_t PORT_NUM = 14;
+constexpr uint32_t JETTY_NUM = 1;
+// Temporarily support simt
+constexpr uint32_t USE_SIMT = 0;
+constexpr uint32_t NUM_THREAD = 32;
+
 constexpr uint32_t MAX_RETRY_TIMES = 1000000;
 
 ACLSHMEM_DEVICE void aclshmemi_dump_sge(__gm__ uint8_t* wqeAddr, uint32_t sge_num);
@@ -34,6 +41,57 @@ ACLSHMEM_DEVICE __gm__ ACLSHMEMAIVUDMAInfo* aclshmemi_udma_qp_info_fetch()
 {
     __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = (__gm__ ACLSHMEMAIVUDMAInfo*)(aclshmemi_get_qp_info_address(0));
     return udmaInfo;
+}
+
+ACLSHMEM_DEVICE void get_sqs_and_cqs(GM_ADDR sqs, GM_ADDR cqs)
+{
+    uint32_t rankNum = aclshmem_n_pes();
+
+    __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = aclshmemi_udma_qp_info_fetch();
+
+    // Get data in the "rank -> port -> jetty" order
+    for (uint32_t rankIdx = 0; rankIdx < rankNum; rankIdx++) {
+        for (uint32_t portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+            for (uint32_t jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
+                auto offset = rankIdx * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx;
+
+                __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry =
+                    (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + offset * sizeof(ACLSHMEMUDMAWQCtx));
+                __gm__ ACLSHMEMUDMACqCtx* cqCtxEntry =
+                    (__gm__ ACLSHMEMUDMACqCtx*)(udmaInfo->scqPtr + offset * sizeof(ACLSHMEMUDMACqCtx));
+                __gm__ ACLSHMEMUBmemInfo* remoteMemInfo =
+                    (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + offset * sizeof(ACLSHMEMUBmemInfo));
+
+                __gm__ HcclAiRMAWQ* hcclAiRMAWQ = (__gm__ HcclAiRMAWQ*)(sqs + offset * sizeof(HcclAiRMAWQ));
+                hcclAiRMAWQ->jettyId = offset;
+                hcclAiRMAWQ->sqVA = qpCtxEntry->bufAddr;
+                hcclAiRMAWQ->wqeSize = (uint32_t)(1 << qpCtxEntry->baseBkShift);
+                hcclAiRMAWQ->sqDepth = qpCtxEntry->depth;
+                hcclAiRMAWQ->headAddr = qpCtxEntry->headAddr;
+                hcclAiRMAWQ->tailAddr = qpCtxEntry->tailAddr;
+                hcclAiRMAWQ->dbAddr = qpCtxEntry->dbAddr;
+                hcclAiRMAWQ->tp_id = remoteMemInfo->tpn;
+
+                auto eidAddrList = (__gm__ uint64_t*)(remoteMemInfo->eidAddr);
+                auto rmtEid = (__gm__ uint64_t*)(hcclAiRMAWQ->rmtEid);
+                rmtEid[0] = eidAddrList[0];
+                rmtEid[1] = eidAddrList[1];
+
+                hcclAiRMAWQ->rmtObjId = remoteMemInfo->tid;
+                hcclAiRMAWQ->rmtTokenValue = remoteMemInfo->rmtTokenValue;
+                hcclAiRMAWQ->localTokenId = 0; // NOTE: not use
+
+                __gm__ HcclAiRMACQ* hcclAiRMACQ = (__gm__ HcclAiRMACQ*)(cqs + offset * sizeof(HcclAiRMACQ));
+                hcclAiRMACQ->jfcId = offset;
+                hcclAiRMACQ->cqVA = cqCtxEntry->bufAddr;
+                hcclAiRMACQ->cqeSize = (uint32_t)(1 << cqCtxEntry->baseBkShift);
+                hcclAiRMACQ->cqDepth = cqCtxEntry->depth;
+                hcclAiRMACQ->headAddr = cqCtxEntry->headAddr;
+                hcclAiRMACQ->tailAddr = cqCtxEntry->tailAddr;
+                hcclAiRMACQ->dbAddr = cqCtxEntry->dbAddr;
+            }
+        }
+    }
 }
 
 ACLSHMEM_DEVICE void aclshmemi_dump_cqe(__gm__ ACLSHMEMJfcCqeCtx* cqeAddr)
@@ -72,7 +130,7 @@ ACLSHMEM_DEVICE void aclshmemi_dump_cqe(__gm__ ACLSHMEMJfcCqeCtx* cqeAddr)
         cqeAddr->inlineData[2]);
 }
 
-ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uint32_t idx)
+ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint32_t idx)
 {
     if (idx == 0) {
         return 0;
@@ -80,7 +138,10 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uin
     __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = aclshmemi_udma_qp_info_fetch();
     uint32_t qpNum = udmaInfo->qpNum;
     __gm__ ACLSHMEMUDMACqCtx* cqCtxEntry =
-        (__gm__ ACLSHMEMUDMACqCtx*)(udmaInfo->scqPtr + (pe * qpNum + qpIdx) * sizeof(ACLSHMEMUDMACqCtx));
+        // (__gm__ ACLSHMEMUDMACqCtx*)(udmaInfo->scqPtr + (pe * qpNum + qpIdx) * sizeof(ACLSHMEMUDMACqCtx));
+        (__gm__ ACLSHMEMUDMACqCtx*)(udmaInfo->scqPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + qpIdx) *
+            sizeof(ACLSHMEMUDMACqCtx));
+
     auto cqBaseAddr = cqCtxEntry->bufAddr;
     auto bbShift = cqCtxEntry->baseBkShift;
     auto cqeSize = 1 << bbShift;
@@ -96,6 +157,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uin
             times++;
         }
         if (times >= MAX_RETRY_TIMES) {
+            AscendC::printf("Poll cq timeout! curTail=%d idx=%d\n", curTail, idx);
             ACLSHMEM_DEBUG_FUNC(aclshmemi_kernel_abort, "Poll cq timeout! curTail=%d idx=%d\n", curTail, idx);
             return 0xFF;
         }
@@ -104,6 +166,7 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uin
         uint8_t subStatus = cqeAddr->substatus & 0xFF;
         constexpr uint8_t statusShift = 8;
         if (status != 0 || subStatus != 0) {
+            AscendC::printf("status=%d != 0 || subStatus=%d != 0\n", (int)status, (int)subStatus);
             ACLSHMEM_DEBUG_FUNC(aclshmemi_dump_cqe, cqeAddr);
             return (status << statusShift) | subStatus;
         }
@@ -113,7 +176,9 @@ ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uin
     // Update CQ tail
     st_dev(curTail, (__gm__ uint32_t*)(cqCtxEntry->tailAddr), 0);
     __gm__ ACLSHMEMUDMAWQCtx* wqCtxEntry =
-        (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * qpNum + qpIdx) * sizeof(ACLSHMEMUDMAWQCtx));
+        // (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * qpNum + qpIdx) * sizeof(ACLSHMEMUDMAWQCtx));
+        (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + qpIdx) *
+            sizeof(ACLSHMEMUDMAWQCtx));
     aclshmemi_udma_poll_cq_update_info(curTail, qpIdx, cqCtxEntry, wqCtxEntry);
     return 0;
 }
@@ -218,6 +283,100 @@ ACLSHMEM_DEVICE void aclshmemi_dump_sge(__gm__ uint8_t* wqeAddr, uint32_t sge_nu
 }
 
 template <aclshmemi_udma_opcode_t OP_CODE>
+__simt_callee__ inline void aclshmemi_fill_sge_simt(
+    __gm__ ACLSHMEMSgeCtx* sgeCtx, uint64_t messageLen, __gm__ uint8_t* localAddr)
+{
+    sgeCtx->len = messageLen;
+    sgeCtx->va = reinterpret_cast<uint64_t>(localAddr);
+}
+
+template <aclshmemi_udma_opcode_t OP_CODE>
+__simt_callee__ inline __gm__ uint8_t* aclshmemi_udma_get_sge_ctx_simt(__gm__ uint8_t* wqeAddr)
+{
+    if constexpr (OP_CODE == aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY) {
+        constexpr size_t offset = sizeof(ACLSHMEMSqeCtx) + sizeof(ACLSHMEMNotifyCtx);
+        return (wqeAddr + offset);
+    } else {
+        return (wqeAddr + sizeof(ACLSHMEMSqeCtx));
+    }
+}
+
+template <aclshmemi_udma_opcode_t OP_CODE>
+__simt_callee__ inline void aclshmemi_fill_notify_data_simt(
+    __gm__ ACLSHMEMSqeCtx* sqeCtx, uint32_t tid, uint32_t tokenValue, uint64_t sig_addr, uint64_t signal)
+{
+    if constexpr (OP_CODE == aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY) {
+        __gm__ ACLSHMEMNotifyCtx* notifyCtx =
+            (__gm__ ACLSHMEMNotifyCtx*)((__gm__ uint8_t*)sqeCtx + sizeof(ACLSHMEMSqeCtx));
+        notifyCtx->notifyTokenId = tid & 0xFFFFF;
+        notifyCtx->notifyTokenValue = tokenValue;
+        notifyCtx->notifyAddrL = sig_addr & 0xFFFFFFFF;
+        notifyCtx->notifyAddrH = (sig_addr >> 32) & 0xFFFFFFFF;
+        notifyCtx->notifyDataL = signal & 0xFFFFFFFF;
+        notifyCtx->notifyDataH = (signal >> 32) & 0xFFFFFFFF;
+    }
+}
+
+template <aclshmemi_udma_opcode_t OP_CODE>
+__simt_callee__ inline void aclshmemi_udma_fill_sqe_simt(
+    __gm__ ACLSHMEMSqeCtx* sqeCtx, __gm__ uint8_t* remoteAddr, __gm__ ACLSHMEMUBmemInfo* remoteMemInfo,
+    uint32_t curHead, uint64_t sig_addr, uint64_t signal)
+{
+    sqeCtx->opcode = static_cast<uint32_t>(OP_CODE);
+    sqeCtx->flag = 0b00100000;
+    sqeCtx->nf = 0;
+    sqeCtx->tokenEn = remoteMemInfo->tokenValueValid;
+    sqeCtx->rmtJettyType = remoteMemInfo->rmtJettyType;
+    sqeCtx->owner = (curHead & shm::UDMA_SQ_BASKBLK_CNT) == 0 ? 1 : 0;
+    sqeCtx->targetHint = remoteMemInfo->targetHint;
+    sqeCtx->inlineMsgLen = 0;
+    sqeCtx->tpId = remoteMemInfo->tpn;
+    sqeCtx->sgeNum = 1;
+    sqeCtx->rmtJettyOrSegId = remoteMemInfo->tid;
+    sqeCtx->rmtTokenValue = remoteMemInfo->rmtTokenValue;
+    uint64_t remoteAddrValue = reinterpret_cast<uint64_t>(remoteAddr);
+    sqeCtx->rmtAddrLOrTokenId = remoteAddrValue & 0xFFFFFFFF;
+    sqeCtx->rmtAddrHOrTokenValue = (remoteAddrValue >> 32) & 0xFFFFFFFF;
+    auto rmtEid = (__gm__ uint64_t*)(remoteMemInfo->eidAddr);
+    sqeCtx->rmtEidL = rmtEid[0];
+    sqeCtx->rmtEidH = rmtEid[1];
+
+    aclshmemi_fill_notify_data_simt<OP_CODE>(
+        sqeCtx, remoteMemInfo->tid, remoteMemInfo->rmtTokenValue, sig_addr, signal);
+}
+
+__simt_callee__ inline __gm__ ACLSHMEMSqeCtx* aclshmemi_udma_get_sqe_ctx_simt(
+    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry, uint32_t curHead, uint32_t wqeSize)
+{
+    auto sqBaseAddr = qpCtxEntry->bufAddr;
+    __gm__ uint8_t* wqeAddr = (__gm__ uint8_t*)(sqBaseAddr + wqeSize * (curHead % shm::UDMA_SQ_BASKBLK_CNT));
+    __gm__ ACLSHMEMSqeCtx* sqeCtx = (__gm__ ACLSHMEMSqeCtx*)wqeAddr;
+    return sqeCtx;
+}
+
+template <aclshmemi_udma_opcode_t OP_CODE>
+__simt_vf__ LAUNCH_BOUND(NUM_THREAD) inline void aclshmemi_udma_fill_wqe_simt(
+    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint64_t messageLen, __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry,
+    uint32_t curHead, __gm__ ACLSHMEMUBmemInfo* remoteMemInfo, uint32_t wqeBbCnt, uint64_t sig_addr, uint64_t signal,
+    uint32_t numThreads)
+{
+    int32_t idx = threadIdx.x;
+    if (idx >= numThreads) {
+        return;
+    }
+
+    auto wqeSize = 1 << qpCtxEntry->baseBkShift;
+    uint32_t curHeadWithIdx = curHead + idx * wqeBbCnt;
+    // Write SQE
+    __gm__ ACLSHMEMSqeCtx* sqeCtx = aclshmemi_udma_get_sqe_ctx_simt(qpCtxEntry, curHeadWithIdx, wqeSize);
+    aclshmemi_udma_fill_sqe_simt<OP_CODE>(sqeCtx, remoteAddr, remoteMemInfo, curHeadWithIdx, sig_addr, signal);
+    // Write SGE
+    __gm__ ACLSHMEMSgeCtx* sgeCtx =
+        (__gm__ ACLSHMEMSgeCtx*)(aclshmemi_udma_get_sge_ctx_simt<OP_CODE>((__gm__ uint8_t*)sqeCtx));
+    aclshmemi_fill_sge_simt<OP_CODE>(sgeCtx, messageLen, localAddr);
+}
+
+template <aclshmemi_udma_opcode_t OP_CODE>
 ACLSHMEM_DEVICE constexpr uint32_t get_wqe_bb_cnt()
 {
     // 暂时不考虑inline功能，inline场景需要考虑inline data的大小
@@ -301,7 +460,7 @@ ACLSHMEM_DEVICE __gm__ uint8_t* aclshmemi_udma_get_sge_ctx(__gm__ uint8_t* wqe_a
 }
 
 ACLSHMEM_DEVICE void poll_cq_when_sq_overflow(
-    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry, uint32_t wqeCnt, uint32_t pe, uint32_t qpIdx)
+    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry, uint32_t wqeCnt, uint32_t pe, uint32_t portIdx, uint32_t qpIdx)
 {
     auto curHardwareTailAddr = qpCtxEntry->tailAddr;
     // Poll CQ if send queue is full
@@ -310,7 +469,7 @@ ACLSHMEM_DEVICE void poll_cq_when_sq_overflow(
     if ((wqeCnt + POLL_CQ_THRESHOLD) % shm::UDMA_SQ_BASKBLK_CNT == (curTail) % shm::UDMA_SQ_BASKBLK_CNT) {
         uint32_t idx =
             (curTail + ACLSHMEM_NUM_CQE_PER_POLL_CQ) > wqeCnt ? wqeCnt : curTail + ACLSHMEM_NUM_CQE_PER_POLL_CQ;
-        (void)aclshmemi_udma_poll_cq(pe, qpIdx, idx);
+        (void)aclshmemi_udma_poll_cq(pe, portIdx, qpIdx, idx);
     }
 }
 
@@ -325,7 +484,7 @@ ACLSHMEM_DEVICE void aclshmemi_udma_fill_sqe_ctx(
         sqeCtx->flag = 0b10100010; // udf_flag = 1 for write with reduce
     } else {
         sqeCtx->opcode = static_cast<uint32_t>(OP_CODE);
-        sqeCtx->flag = 0b00100010;
+        sqeCtx->flag = 0b00100000;
     }
     sqeCtx->nf = 0; // Need fence
     sqeCtx->tokenEn = remoteMemInfo->tokenValueValid;
@@ -349,11 +508,13 @@ ACLSHMEM_DEVICE void aclshmemi_udma_fill_sqe_ctx(
 }
 
 ACLSHMEM_DEVICE __gm__ ACLSHMEMUDMAWQCtx* aclshmemi_udma_get_qp_ctx(
-    __gm__ ACLSHMEMAIVUDMAInfo* udma_info, uint32_t pe, uint32_t qp_idx)
+    __gm__ ACLSHMEMAIVUDMAInfo* udma_info, uint32_t pe, uint32_t portIdx, uint32_t qp_idx)
 {
     uint32_t qp_num = udma_info->qpNum;
     __gm__ ACLSHMEMUDMAWQCtx* qp_ctx_entry =
-        (__gm__ ACLSHMEMUDMAWQCtx*)(udma_info->sqPtr + (pe * qp_num + qp_idx) * sizeof(ACLSHMEMUDMAWQCtx));
+        // (__gm__ ACLSHMEMUDMAWQCtx*)(udma_info->sqPtr + (pe * qp_num + qp_idx) * sizeof(ACLSHMEMUDMAWQCtx));
+        (__gm__ ACLSHMEMUDMAWQCtx*)(udma_info->sqPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + qp_idx) *
+            sizeof(ACLSHMEMUDMAWQCtx));
     return qp_ctx_entry;
 }
 
@@ -377,12 +538,12 @@ ACLSHMEM_DEVICE void assert_qp_params_valid(__gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry
 }
 
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
-ACLSHMEM_DEVICE void aclshmemi_udma_post_send(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
-    const aclshmemi_udma_params_t<T, OP_CODE>& params)
+ACLSHMEM_DEVICE void aclshmemi_udma_post_send_use_simt(
+    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen,
+    const aclshmemi_udma_params_t<T, OP_CODE>& params, uint32_t numThreads)
 {
     __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = aclshmemi_udma_qp_info_fetch();
-    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry = aclshmemi_udma_get_qp_ctx(udmaInfo, pe, qpIdx);
+    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry = aclshmemi_udma_get_qp_ctx(udmaInfo, pe, portIdx, qpIdx);
     auto wqeSize = 1 << qpCtxEntry->baseBkShift; // basebk_shift
     auto curHardwareHeadAddr = qpCtxEntry->headAddr;
     uint32_t curHead = ld_dev((__gm__ uint32_t*)(curHardwareHeadAddr), 0);
@@ -390,10 +551,55 @@ ACLSHMEM_DEVICE void aclshmemi_udma_post_send(
     auto wqeCntAddr = qpCtxEntry->wqeCntAddr;
     uint32_t wqeCnt = ld_dev((__gm__ uint32_t*)(wqeCntAddr), 0);
     // Poll CQ if send queue is full
-    poll_cq_when_sq_overflow(qpCtxEntry, wqeCnt, pe, qpIdx);
+    poll_cq_when_sq_overflow(qpCtxEntry, wqeCnt, pe, portIdx, qpIdx);
     // Get memory info
     __gm__ ACLSHMEMUBmemInfo* remoteMemInfo =
-        (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + sizeof(ACLSHMEMUBmemInfo) * pe);
+        // (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + sizeof(ACLSHMEMUBmemInfo) * pe);
+        (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + qpIdx) *
+            sizeof(ACLSHMEMUBmemInfo));
+
+    uint64_t sig_addr = 0;
+    uint64_t signal = 0;
+    if constexpr (OP_CODE == aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY) {
+        sig_addr = reinterpret_cast<uint64_t>(params.sig_addr);
+        signal = params.signal;
+    }
+    constexpr uint32_t wqeBbCnt = get_wqe_bb_cnt<OP_CODE>();
+
+    // Write SQE and SGE
+    AscendC::Simt::VF_CALL<aclshmemi_udma_fill_wqe_simt<OP_CODE>>(
+        AscendC::Simt::Dim3{NUM_THREAD, 1, 1}, remoteAddr, localAddr, messageLen, qpCtxEntry, curHead,
+        remoteMemInfo, wqeBbCnt, sig_addr, signal, numThreads);
+
+    AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+
+    uint32_t newHead = curHead + numThreads * wqeBbCnt;
+    aclshmemi_udma_post_send_update_info(newHead, qpCtxEntry);
+    wqeCnt += numThreads;
+    st_dev(wqeCnt, (__gm__ uint32_t*)wqeCntAddr, 0);
+}
+
+template <typename T, aclshmemi_udma_opcode_t OP_CODE>
+ACLSHMEM_DEVICE void aclshmemi_udma_post_send(
+    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen,
+    const aclshmemi_udma_params_t<T, OP_CODE>& params)
+{
+    __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = aclshmemi_udma_qp_info_fetch();
+    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry = aclshmemi_udma_get_qp_ctx(udmaInfo, pe, portIdx, qpIdx);
+    auto wqeSize = 1 << qpCtxEntry->baseBkShift; // basebk_shift
+    auto curHardwareHeadAddr = qpCtxEntry->headAddr;
+    uint32_t curHead = ld_dev((__gm__ uint32_t*)(curHardwareHeadAddr), 0);
+    ACLSHMEM_DEBUG_FUNC(assert_qp_params_valid, qpCtxEntry);
+    auto wqeCntAddr = qpCtxEntry->wqeCntAddr;
+    uint32_t wqeCnt = ld_dev((__gm__ uint32_t*)(wqeCntAddr), 0);
+    // Poll CQ if send queue is full
+    poll_cq_when_sq_overflow(qpCtxEntry, wqeCnt, pe, portIdx, qpIdx);
+    // Get memory info
+    __gm__ ACLSHMEMUBmemInfo* remoteMemInfo =
+        // (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + sizeof(ACLSHMEMUBmemInfo) * pe);
+        (__gm__ ACLSHMEMUBmemInfo*)(udmaInfo->memPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + qpIdx) *
+            sizeof(ACLSHMEMUBmemInfo));
     // Write SQE to HBM
     __gm__ ACLSHMEMSqeCtx* sqeCtx = aclshmemi_udma_get_sqe_ctx(qpCtxEntry, curHead, wqeSize);
     aclshmemi_udma_fill_sqe_ctx<T, OP_CODE>(sqeCtx, remoteAddr, remoteMemInfo, curHead, params);
@@ -424,21 +630,33 @@ ACLSHMEM_DEVICE void aclshmemi_udma_post_send_update_info(uint32_t curHead, __gm
 
 template <typename T>
 ACLSHMEM_DEVICE void aclshmemi_udma_write(
-    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen)
+    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen)
 {
-    aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE>(
-        reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, qpIdx,
-        messageLen);
+    if (USE_SIMT) {
+        aclshmemi_udma_post_send_use_simt<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE>(
+            reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, portIdx, qpIdx,
+            messageLen, {}, NUM_THREAD);
+    } else {
+        aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE>(
+            reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, portIdx, qpIdx,
+            messageLen);
+    }
 }
 
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
 ACLSHMEM_DEVICE void aclshmemi_udma_write_notify(
-    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
+    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen,
     const aclshmemi_udma_params_t<T, OP_CODE>& params)
 {
-    aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY>(
-        reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, qpIdx,
-        messageLen, params);
+    if (USE_SIMT) {
+        aclshmemi_udma_post_send_use_simt<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY>(
+            reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, portIdx, qpIdx,
+            messageLen, params, NUM_THREAD);
+    } else {
+        aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY>(
+            reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), pe, portIdx, qpIdx,
+            messageLen, params);
+    }
 }
 
 template <typename T>
@@ -446,7 +664,7 @@ ACLSHMEM_DEVICE void aclshmemi_udma_read(
     __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t srcPe, uint32_t qpIdx, uint64_t messageLen)
 {
     aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_READ>(
-        reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), srcPe, qpIdx,
+        reinterpret_cast<__gm__ uint8_t*>(srcDmaAddr), reinterpret_cast<__gm__ uint8_t*>(destDmaAddr), srcPe, 0, qpIdx,
         messageLen);
 }
 
@@ -455,11 +673,23 @@ ACLSHMEM_DEVICE void aclshmemx_udma_quiet(int pe)
     __gm__ ACLSHMEMAIVUDMAInfo* udmaInfo = aclshmemi_udma_qp_info_fetch();
     uint32_t qpNum = udmaInfo->qpNum;
     // Only support one qp, multi-qp will be support later.
-    __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry =
-        (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * qpNum + 0) * sizeof(ACLSHMEMUDMAWQCtx));
-    auto wqeCntAddr = qpCtxEntry->wqeCntAddr;
-    uint32_t wqeCnt = ld_dev((__gm__ uint32_t*)(wqeCntAddr), 0);
-    aclshmemi_udma_poll_cq(pe, 0, wqeCnt);
+    // __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry =
+    //     (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * qpNum + 0) * sizeof(ACLSHMEMUDMAWQCtx));
+    // auto wqeCntAddr = qpCtxEntry->wqeCntAddr;
+    // uint32_t wqeCnt = ld_dev((__gm__ uint32_t*)(wqeCntAddr), 0);
+    // aclshmemi_udma_poll_cq(pe, 0, wqeCnt);
+
+    // Temporarily support multi-qp
+    for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+        for (int jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
+            __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry =
+                (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx) *
+                    sizeof(ACLSHMEMUDMAWQCtx));
+            auto wqeCntAddr = qpCtxEntry->wqeCntAddr;
+            uint32_t wqeCnt = ld_dev((__gm__ uint32_t*)(wqeCntAddr), 0);
+            aclshmemi_udma_poll_cq(pe, portIdx, jettyIdx, wqeCnt);
+        }
+    }
 }
 
 template <typename T>
@@ -494,7 +724,12 @@ ACLSHMEM_DEVICE void aclshmemi_udma_put_nbi(__gm__ T* dst, __gm__ T* src, uint32
 {
     if constexpr (ACLSHMEM_UDMA_SUPPORTED) {
         auto ptr = aclshmem_ptr(dst, pe);
-        aclshmemi_udma_write((__gm__ uint8_t*)ptr, (__gm__ uint8_t*)src, pe, 0, elem_size * sizeof(T));
+        // Temporarily support multi-qp
+        for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+            for (int jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
+                aclshmemi_udma_write((__gm__ uint8_t*)ptr, (__gm__ uint8_t*)src, pe, portIdx, jettyIdx, elem_size * sizeof(T));
+            }
+        }
     } else {
         ACLSHMEM_DEBUG_FUNC(aclshmemi_kernel_abort, "UDMA is supported only on Ascend950 or later\n");
     }
@@ -528,8 +763,14 @@ ACLSHMEM_DEVICE void aclshmemx_udma_put_signal_nbi(
         auto sig_addr_dst = aclshmem_ptr(sig_addr, pe);
         aclshmemi_udma_params_t<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY> signal_params{
             .sig_addr = (__gm__ uint64_t*)(sig_addr_dst), .signal = signal};
-        aclshmemi_udma_write_notify<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY>(
-            (__gm__ uint8_t*)ptr, (__gm__ uint8_t*)src, pe, 0, elem_size * sizeof(T), signal_params);
+        // Temporarily support multi-qp
+        for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+            for (int jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
+                aclshmemi_udma_write_notify<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_NOTIFY>(
+                    (__gm__ uint8_t*)ptr, (__gm__ uint8_t*)src, pe, portIdx, jettyIdx, elem_size * sizeof(T), signal_params);
+            }
+        }
+
     } else {
         ACLSHMEM_DEBUG_FUNC(aclshmemi_kernel_abort, "UDMA is supported only on Ascend950 or later\n");
     }
@@ -590,10 +831,10 @@ ACLSHMEM_DEVICE void aclshmemx_udma_atomic_add(__gm__ T* dst, T value, int32_t p
             .value = value, .cond = 0};
         if constexpr (std::is_same_v<T, float>) { // float使用write with reduce逻辑处理
             aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_REDUCE>(
-                reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, sizeof(T), atomic_params);
+                reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, 0, sizeof(T), atomic_params);
         } else {
             aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OPCODE_FAA>(
-                reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, sizeof(T), atomic_params);
+                reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, 0, sizeof(T), atomic_params);
         }
     } else {
         ACLSHMEM_DEBUG_FUNC(aclshmemi_kernel_abort, "UDMA is supported only on Ascend950 or later\n");
@@ -613,7 +854,7 @@ ACLSHMEM_DEVICE T aclshmemx_udma_atomic_fetch_add(__gm__ T* dst, T value, int32_
         aclshmemi_udma_params_t<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_REDUCE> atomic_params{
             .value = value, .cond = 0};
         aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OPCODE_FAA>(
-            reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, sizeof(T), atomic_params);
+            reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, 0, sizeof(T), atomic_params);
 
         aclshmemx_udma_quiet(pe);
         return aclshmemi_udma_get_atomic_fetch_data<T>(pe, 0);
@@ -635,7 +876,7 @@ ACLSHMEM_DEVICE T aclshmemx_udma_atomic_compare_swap(__gm__ T* dst, T cond, T va
         aclshmemi_udma_params_t<T, aclshmemi_udma_opcode_t::UDMA_OP_WRITE_WITH_REDUCE> cas_params{
             .value = value, .cond = cond};
         aclshmemi_udma_post_send<T, aclshmemi_udma_opcode_t::UDMA_OP_CAS>(
-            reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, sizeof(T), cas_params);
+            reinterpret_cast<__gm__ uint8_t*>(ptr), nullptr, pe, 0, 0, sizeof(T), cas_params);
         aclshmemx_udma_quiet(pe);
         return aclshmemi_udma_get_atomic_fetch_data<T>(pe, 0);
     } else {
