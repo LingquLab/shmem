@@ -284,7 +284,7 @@ ACLSHMEM_DEVICE __gm__ ACLSHMEMAIVUDMAInfo* aclshmemi_udma_qp_info_fetch();
  * @param qpIdx                  [in] QP index in multi-QP scenario (default 0 for single QP)
  * @param idx                    [in] expect completion queue consumer index after polling
  */
-ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t qpIdx, uint32_t idx);
+ACLSHMEM_DEVICE uint32_t aclshmemi_udma_poll_cq(uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint32_t idx);
 
 ACLSHMEM_DEVICE void aclshmemi_udma_poll_cq_update_info(
     uint32_t curTail, uint32_t qpIdx, __gm__ ACLSHMEMUDMACqCtx* cqCtxEntry, __gm__ ACLSHMEMUDMAWQCtx* wqCtxEntry);
@@ -302,7 +302,7 @@ ACLSHMEM_DEVICE void aclshmemi_udma_poll_cq_update_info(
  */
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
 ACLSHMEM_DEVICE void aclshmemi_udma_post_send(
-    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
+    __gm__ uint8_t* remoteAddr, __gm__ uint8_t* localAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen,
     const aclshmemi_udma_params_t<T, OP_CODE>& params = {});
 
 ACLSHMEM_DEVICE void aclshmemi_udma_post_send_update_info(uint32_t curHead, __gm__ ACLSHMEMUDMAWQCtx*& qpCtxEntry);
@@ -318,11 +318,11 @@ ACLSHMEM_DEVICE void aclshmemi_udma_post_send_update_info(uint32_t curHead, __gm
  */
 template <typename T>
 ACLSHMEM_DEVICE void aclshmemi_udma_write(
-    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen);
+    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen);
 
 template <typename T, aclshmemi_udma_opcode_t OP_CODE>
 ACLSHMEM_DEVICE void aclshmemi_udma_write_notify(
-    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t qpIdx, uint64_t messageLen,
+    __gm__ T* destDmaAddr, __gm__ T* srcDmaAddr, uint32_t pe, uint32_t portIdx, uint32_t qpIdx, uint64_t messageLen,
     const aclshmemi_udma_params_t<T, OP_CODE>& params = {});
 
 /**

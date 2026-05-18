@@ -17,6 +17,14 @@
 #include "gm2gm/engine/shmem_device_udma.hpp"
 
 /**
+ * The user needs to create sqs array and cqs array in advance.
+ * sqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclAiRMAWQ)`.
+ * cqs memory size needs equal to `rankNum * portNum * jettyNum * sizeof(HcclAiRMACQ)`.
+ * For details about struct HcclAiRMAWQ and HcclAiRMACQ, see `src/device/gm2gm/engine/shmemi_device_udma.h` .
+ */
+ACLSHMEM_DEVICE void get_sqs_and_cqs(GM_ADDR sqs, GM_ADDR cqs);
+
+/**
  * @brief Asynchronous interface. Copy contiguous data on symmetric memory from the specified
  * PE to address on the local device.
  *        WARNING: When using UDMA as the underlying transport, concurrent RMA/AMO operations
