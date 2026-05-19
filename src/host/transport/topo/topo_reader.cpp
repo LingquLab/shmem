@@ -17,10 +17,9 @@
 #include "topo_reader.h"
 
 // ACLSHMEM_FULLMESH || ACLSHMEM_CLOS || ACLSHMEM_ALL
-int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS;
-int FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_PG;
+int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL;
 
-int CONNECT_NUM = 6;    // 单Eid的连接数
+int CONNECT_NUM = 2;    // 单Eid的连接数
 int JETTY_NUM = 1;      // 总共的连接数
 int PORT_NUM = CONNECT_NUM;
 
@@ -45,7 +44,7 @@ bool TopoReader::LoadJsonFile(const std::string& path, nlohmann::json& data)
 
 bool TopoReader::ParseRootInfo(RootInfo& out)
 {
-    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL && FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
         SHM_LOG_INFO("We Fix USE CLOS Port, No Need for FullMesh Ports. ");
         return true;
     }
@@ -66,6 +65,8 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
         SHM_LOG_ERROR("Rootinfo: rank_list not found.");
         return false;
     }
+
+    int temp_eid = 0;
     const auto& rankListJson = rootInfoJson["rank_list"];
     out.rank_list.reserve(rankListJson.size());
     for (const auto& rankJson : rankListJson) {
@@ -104,8 +105,8 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
                 }
                 const auto& rankAddrListJson = levelJson["rank_addr_list"];
                 const uint32_t eidCount = static_cast<uint32_t>(rankAddrListJson.size());
-                if (out.eidCount == 0) {
-                    out.eidCount = eidCount;
+                if (temp_eid == 0) {
+                    temp_eid = eidCount;
                 }
                 uint32_t eidIndex = 0;
                 for (const auto& rankAddrJson : rankAddrListJson) {
@@ -130,6 +131,8 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
             continue;
         }
     }
+    out.eidCount += temp_eid;
+    out.fullmesh_eidCount = temp_eid;
 
     if (out.rank_list.empty()) {
         SHM_LOG_ERROR("Rootinfo: no valid rank entries parsed.");
@@ -141,16 +144,14 @@ bool TopoReader::ParseRootInfo(RootInfo& out)
 
 bool TopoReader::ParseNewRootInfo(RootInfo& out)
 {
-    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL && FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
         SHM_LOG_INFO("We Fix USE FullMesh Port, No Need for Clos Ports. ");
         return true;
     }
 
     nlohmann::json rootInfoJson;
-    FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_SINGLE;
     if (!LoadJsonFile(NEW_ROOTINFO_PATH, rootInfoJson)) {
         // Use specfic CLOS Port
-        FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_PG;
         if (!LoadJsonFile(ROOTINFO_PATH, rootInfoJson)) {
             SHM_LOG_ERROR("Failed to load rootinfo json In ParseNewRootInfo. ");
             return false;
@@ -167,6 +168,8 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
         SHM_LOG_ERROR("New_Rootinfo: rank_list not found.");
         return false;
     }
+
+    int temp_eid = 0;
     const auto& rankListJson = rootInfoJson["rank_list"];
     out.rank_list.reserve(rankListJson.size());
     for (const auto& rankJson : rankListJson) {
@@ -186,6 +189,7 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
             std::cout << "This server's device_id_offset: " << out.device_id_offset << std::endl;
         }
 
+        // If FULLMESH Already parse this, clos don't need do twice.
         if (out.rank_list.size() < 8) {
             out.rank_list.push_back(rankInfo);
             out.deviceLocalIdMap[rankInfo.device_id] = rankInfo.local_id;
@@ -208,10 +212,12 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
                 }
                 const auto& rankAddrListJson = levelJson["rank_addr_list"];
                 const uint32_t eidCount = static_cast<uint32_t>(rankAddrListJson.size());
-                if (out.eidCount == 0) {
-                    out.eidCount = eidCount;
+                if (temp_eid == 0) {
+                    temp_eid = eidCount;
                 }
-                uint32_t eidIndex = 0;
+
+                // 从FULLMESH的EidIndex继续向下编
+                uint32_t eidIndex = out.eidCount;
                 for (const auto& rankAddrJson : rankAddrListJson) {
                     std::array<uint8_t, HCCP_EID_RAW_SIZE> rawAddr{};
                     if (rankAddrJson.contains("addr") && ParseEidRaw(rankAddrJson["addr"], rawAddr)) {
@@ -234,6 +240,8 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
             continue;
         }
     }
+    out.eidCount += temp_eid;
+    out.clos_eidCount = temp_eid;
 
     if (out.rank_list.empty()) {
         SHM_LOG_ERROR("Rootinfo: no valid rank entries parsed.");
@@ -265,7 +273,7 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
     const auto& edgeListJson = topoInfoJson["edge_list"];
     out.edge_list.reserve(edgeListJson.size());
 
-    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
         SHM_LOG_INFO("We Select FULLMESH Edges.");
         for (const auto& edgeObj : edgeListJson) {
             if (!edgeObj.contains("local_a") || !edgeObj.contains("local_b")) {
@@ -283,12 +291,13 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
             if (edgeObj.contains("local_b_ports") && edgeObj["local_b_ports"].is_array()) {
                 edge.local_b_ports = edgeObj["local_b_ports"].get<std::vector<std::string>>();
             }
+            out.fullmesh_size++;
 
             out.edge_list.push_back(std::move(edge));
         }
     }
 
-    if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
         SHM_LOG_INFO("We Select CLOS Edges.");
         for (const auto& edgeObj : edgeListJson) {
             if (!edgeObj.contains("local_a")
@@ -304,6 +313,7 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
             if (edgeObj.contains("local_a_ports") && edgeObj["local_a_ports"].is_array()) {
                 edge.local_a_ports = edgeObj["local_a_ports"].get<std::vector<std::string>>();
             }
+            out.clos_size++;
 
             out.edge_list.push_back(std::move(edge));
         }
@@ -379,10 +389,20 @@ bool TopoReader::GetLocalEidCrossPOD(
 {
     std::string localPort;
 
-    // Now We import port Choosen: 2POD per 2 PE 8 Ports
+    // 选择local_id对应的其中一个port
+    if (topo.fullmesh_size + myLocalId > topo.edge_list.size()) {
+        SHM_LOG_ERROR(
+            "Failed to get local id edge, no usable clos edge of localId " << myLocalId);
+        return false;
+    }
 
-    // 1. Choose first available port
-    localPort = topo.edge_list[myLocalId].local_a_ports[portId];
+    if (portId > topo.edge_list[topo.fullmesh_size + myLocalId].local_a_ports.size()) {
+        SHM_LOG_ERROR(
+            "Failed to get correct port, no usable port of clos egde of local_id: " << myLocalId);
+        return false;
+    }
+    localPort = topo.edge_list[topo.fullmesh_size + myLocalId].local_a_ports[portId];
+    std::cout << "We select edge: " << topo.fullmesh_size + myLocalId << ", port: " << localPort << std::endl;
 
     if (localPort.empty()) {
         SHM_LOG_ERROR(

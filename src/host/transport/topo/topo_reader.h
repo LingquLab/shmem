@@ -28,13 +28,8 @@ enum ACLSHMEM_FIX_TOPO {
     ACLSHMEM_CLOS
 };
 
-enum ACLSHMEM_CLOS_TYPE {
-    CLOS_PG = 0,
-    CLOS_SINGLE,
-};
-
 extern int FIX_TOPO_TYPE;
-extern int FIX_CLOS_TYPE;
+
 extern int CONNECT_NUM;
 extern int PORT_NUM;
 extern int JETTY_NUM;
@@ -58,6 +53,8 @@ struct RootInfo {
     uint32_t device_id_offset{0};
     // eid size, shared by all devices in one rootinfo
     uint32_t eidCount{0};
+    uint32_t fullmesh_eidCount{0};
+    uint32_t clos_eidCount{0};
     // localId -> port -> eidIndex
     std::unordered_map<uint32_t, std::unordered_map<std::string, uint32_t>> portEidMap;
     // localId -> eidIndex -> eid raw bytes from rootinfo addr
@@ -72,6 +69,8 @@ struct TopoEdge {
 };
 
 struct TopoInfo {
+    uint32_t fullmesh_size{0};
+    uint32_t clos_size{0};
     std::vector<TopoEdge> edge_list;
 };
 
@@ -93,6 +92,8 @@ inline void PrintRootInfo(const RootInfo& info) {
     std::cout << "rank_list size    : " << info.rank_list.size() << std::endl;
     std::cout << "device_id_offset  : " << info.device_id_offset << std::endl;
     std::cout << "eidCount          : " << info.eidCount << std::endl;
+    std::cout << "fullmesh_eidCount : " << info.fullmesh_eidCount << std::endl;
+    std::cout << "clos_eidCount     : " << info.clos_eidCount << std::endl;
 
     // deviceId -> localId
     std::cout << "\n--- deviceLocalIdMap (deviceId -> localId) ---" << std::endl;
@@ -154,6 +155,8 @@ inline void PrintTopoEdge(const TopoEdge& edge) {
 
 inline void PrintTopoInfo(const TopoInfo& info) {
     std::cout << "========== TopoInfo ==========" << std::endl;
+    std::cout << "topo fullmesh_size :" << info.fullmesh_size << std::endl;
+    std::cout << "topo clos_size :" << info.clos_size << std::endl;
     std::cout << "edge_list size: " << info.edge_list.size() << std::endl;
     for (size_t i = 0; i < info.edge_list.size(); ++i) {
         std::cout << "--- edge[" << i << "] ---" << std::endl;

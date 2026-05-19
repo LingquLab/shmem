@@ -383,34 +383,17 @@ Result DeviceJettyManager::JettyImport() noexcept
         localQpImportByEid.data(), allQpImportByEid.data(), sizeof(QpImportInfoT) * rankCount_ * PORT_NUM, &g_boot_handle);
     g_boot_handle.allgather(localQpKeyByEid.data(), allQpKeyByEid.data(), sizeof(QpKeyT) * rankCount_ * PORT_NUM, &g_boot_handle);
 
-    // 每个jetty总共还是需要import (rankCount_ - 1)个，只是需要portIdx对应
-    // for (auto& stateEntry : jettyStateMap_) {
+    // 每个peer连接的前CONNECT_NUM为FULLMESH
     for (uint32_t peer = 0; peer < rankCount_; ++peer) {
-        if (peer == rankId_) {
+        // FULLMESH 互相import要求在同一Server
+        if (peer == rankId_ || ((peer / 8) != (rankId_ / 8))) {
             continue;
         }
-        // auto& state = stateEntry.second;
         // 选择Jetty Import 对端哪个Jetty
-        for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
-            // auto localRouteIt = peerLocalEidMap_.find(peer * PORT_NUM + portIdx);
-            // if (localRouteIt == peerLocalEidMap_.end()) {
-            //     continue;
-            // }
-            // auto& state = jettyStateMap_.at(localRouteIt->second);
-            // auto remoteRouteIt = peerRemoteEidMap_.find(peer * PORT_NUM + portIdx);
-            // if (remoteRouteIt == peerRemoteEidMap_.end()) {
-            //     SHM_LOG_ERROR("Missing remote route for peer " << peer);
-            //     return ACLSHMEM_INNER_ERROR;
-            // }
-            // uint32_t remoteEid = remoteRouteIt->second;
-            // if (remoteEid >= eidCount_) {
-            //     SHM_LOG_ERROR("Remote EID index out of range for peer " << peer << ": " << remoteEid);
-            //     return ACLSHMEM_INNER_ERROR;
-            // }
-
+        for (int portIdx = 0; portIdx < CONNECT_NUM; portIdx++) {
             // Remote Eid prepared in OpenDevice
             auto& state = jettyStateMap_.at(peer * PORT_NUM + portIdx);
-            std::cout << "Try to import peer: " << peer << ", portIdx: " << portIdx << " Jettys." << std::endl;
+            std::cout << "FULLMESH Try to import peer: " << peer << ", portIdx: " << portIdx << " Jettys." << std::endl;
             QpImportInfoT qpImportInfo = allQpImportByEid[peer * rankCount_ * PORT_NUM + rankId_ * PORT_NUM + portIdx];
             qpImportInfo.in.key = allQpKeyByEid[peer * rankCount_ * PORT_NUM + rankId_ * PORT_NUM + portIdx];
             int ret = DlHccpV2Api::RaCtxQpImport(state.ctxHandle, &qpImportInfo, &state.remoteQpHandleList[peer]);
@@ -423,6 +406,34 @@ Result DeviceJettyManager::JettyImport() noexcept
             printf("[DeviceJettyManager] RaCtxQpImport return target Jetty Handle: %lu \n", qpImportInfo.out.ub.tjettyHandle);
             printf("[DeviceJettyManager] RaCtxQpImport state.remoteQpHandle : %p \n", state.remoteQpHandleList[peer]);
             state.tpnList[peer] = qpImportInfo.out.ub.tpn;
+            printf("[DeviceJettyManager] FULLMESH qpImportInfo get tpn: %d \n", qpImportInfo.out.ub.tpn);
+        }
+    }
+
+    // 每个peer连接的后部分为CLOS
+    for (uint32_t peer = 0; peer < rankCount_; ++peer) {
+        // CLOS 互相import除自己外所有机器
+        if (peer == rankId_) {
+            continue;
+        }
+        // 选择Jetty Import 对端哪个Jetty
+        for (int portIdx = CONNECT_NUM; portIdx < PORT_NUM; portIdx++) {
+            // Remote Eid prepared in OpenDevice
+            auto& state = jettyStateMap_.at(peer * PORT_NUM + portIdx);
+            std::cout << "CLOS Try to import peer: " << peer << ", portIdx: " << portIdx << " Jettys." << std::endl;
+            QpImportInfoT qpImportInfo = allQpImportByEid[peer * rankCount_ * PORT_NUM + rankId_ * PORT_NUM + portIdx];
+            qpImportInfo.in.key = allQpKeyByEid[peer * rankCount_ * PORT_NUM + rankId_ * PORT_NUM + portIdx];
+            int ret = DlHccpV2Api::RaCtxQpImport(state.ctxHandle, &qpImportInfo, &state.remoteQpHandleList[peer]);
+            if (ret != 0) {
+                SHM_LOG_ERROR(
+                    "Qp import failed, eidIndex: " << state.eidIndex << " rankId: " << peer << " ret: " << ret);
+                return ACLSHMEM_INNER_ERROR;
+            }
+
+            printf("[DeviceJettyManager] RaCtxQpImport return target Jetty Handle: %lu \n", qpImportInfo.out.ub.tjettyHandle);
+            printf("[DeviceJettyManager] RaCtxQpImport state.remoteQpHandle : %p \n", state.remoteQpHandleList[peer]);
+            state.tpnList[peer] = qpImportInfo.out.ub.tpn;
+            printf("[DeviceJettyManager] CLOS qpImportInfo get tpn: %d \n", qpImportInfo.out.ub.tpn);
         }
     }
 
@@ -470,6 +481,11 @@ Result DeviceJettyManager::Startup() noexcept
         }
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
             auto eidIndex = peerLocalEidMap_[peer * PORT_NUM + portIdx];
+
+            // 对应没有连接的部分，即跨机FULLMESH
+            if (eidIndex == -1) {
+                continue;
+            }
 
             auto ctxIt = ctxHandleMap_.find(eidIndex);
             auto tokenIt = tokenIdHandleMap_.find(eidIndex);
@@ -646,7 +662,6 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
     copyInfo->memPtr = (uint64_t)((ACLSHMEMUDMACqCtx*)copyInfo->rcqPtr + rankCount_ * qpNum);
 
     // jettyStateMap_ 为 rankCount_ * PORT_NUM 层级
-    // 目前强行选择某一个连接的jetty传到device侧
     for (uint32_t rank = 0; rank < rankCount_; ++rank) {
         if (rank == rankId_) {
             continue;
