@@ -27,7 +27,7 @@ echo "SHMEM_NODE_RANK   = $SHMEM_NODE_RANK"
 echo "MASTER_IP         = tcp://$SHMEM_UID_SESSION_ID"
 echo "==========================="
 
-n_pes=32
+n_pes=16
 g_npus=8
 pids=()
 

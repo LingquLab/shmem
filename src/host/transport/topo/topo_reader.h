@@ -35,7 +35,6 @@ enum ACLSHMEM_CLOS_TYPE {
 
 extern int FIX_TOPO_TYPE;
 extern int FIX_CLOS_TYPE;
-extern int CONNECT_NUM;
 extern int PORT_NUM;
 extern int JETTY_NUM;
 

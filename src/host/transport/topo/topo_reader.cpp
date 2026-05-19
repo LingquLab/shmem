@@ -20,9 +20,8 @@
 int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS;
 int FIX_CLOS_TYPE = ACLSHMEM_CLOS_TYPE::CLOS_PG;
 
-int CONNECT_NUM = 6;    // 单Eid的连接数
-int JETTY_NUM = 1;      // 总共的连接数
-int PORT_NUM = CONNECT_NUM;
+int PORT_NUM = 0;                           // Eid数
+int JETTY_NUM = 6;                          // 每个Eid的对外连接数
 
 namespace shm {
 namespace transport {

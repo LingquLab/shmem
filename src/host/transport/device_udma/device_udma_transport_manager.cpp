@@ -258,56 +258,59 @@ Result UdmaTransportManager::AsyncConnect()
         &g_boot_handle);
 
     // 每个连接导入对应EidIndex的UDMA Segment
-    memoryHandleList_.resize(rankCount_ * PORT_NUM);
+    memoryHandleList_.resize(rankCount_ * PORT_NUM * JETTY_NUM);
     for (uint32_t peer = 0; peer < rankCount_; ++peer) {
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-            if (peer == rankId_) {
-                continue;
-            }
-
-            auto ctxIt = ctxHandleMap_.find(peer * PORT_NUM + portIdx);
-            void* ctxHandle = (ctxIt != ctxHandleMap_.end()) ? ctxIt->second : nullptr;
-            if (ctxHandle == nullptr) {
-                SHM_LOG_ERROR("Failed to find ctxHandle for peer " << peer);
-                return ACLSHMEM_INNER_ERROR;
-            }
-
-            auto remoteEidIt = peerRemoteEidIndexMap_.find(peer * PORT_NUM + portIdx);
-            if (remoteEidIt == peerRemoteEidIndexMap_.end()) {
-                SHM_LOG_ERROR("Failed to find remote EID route for peer " << peer);
-                return ACLSHMEM_INNER_ERROR;
-            }
-            uint32_t remoteEidIndex = remoteEidIt->second;
-
-            const ExchangedMrInfo* remoteMrInfo = nullptr;
-            const uint32_t peerMrCount = allMrRegInfoCounts[peer];
-            for (uint32_t idx = 0; idx < peerMrCount; ++idx) {
-                const ExchangedMrInfo& candidate = allMrRegInfo[peer * maxMrCount + idx];
-                if (candidate.valid != 0 && candidate.eidIndex == remoteEidIndex) {
-                    remoteMrInfo = &candidate;
-                    break;
+            for (uint32_t jettyIdx = 0; jettyIdx < JETTY_NUM; ++jettyIdx) {
+                if (peer == rankId_) {
+                    continue;
                 }
-            }
-            if (remoteMrInfo == nullptr) {
-                SHM_LOG_ERROR("No remote MR was exchanged for peer " << peer << " on remote EID index " << remoteEidIndex);
-                return ACLSHMEM_INNER_ERROR;
-            }
 
-            std::cout << "Import peer: " << peer << ", portIdx: " << portIdx << ", eidIndex: " << remoteEidIndex << " MR. " << std::endl;
-            const RegMemResultInfo& mr = remoteMrInfo->mr;
+                connectIdx = peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx;
+                auto ctxIt = ctxHandleMap_.find(connectIdx);
+                void* ctxHandle = (ctxIt != ctxHandleMap_.end()) ? ctxIt->second : nullptr;
+                if (ctxHandle == nullptr) {
+                    SHM_LOG_ERROR("Failed to find ctxHandle for peer " << peer);
+                    return ACLSHMEM_INNER_ERROR;
+                }
 
-            struct MrImportInfoT mrImportInfo = {};
-            mrImportInfo.in.key = mr.key;
-            mrImportInfo.in.ub.tokenValue = mr.tokenValue;
-            mrImportInfo.in.ub.flags.bs.cacheable = mr.cacheable;
-            mrImportInfo.in.ub.flags.bs.access = mr.access;
-            void* rmemHandle = nullptr;
-            auto ret = shm::DlHccpV2Api::RaCtxRmemImport(ctxHandle, &mrImportInfo, &rmemHandle);
-            if (ret != 0) {
-                SHM_LOG_ERROR("Failed to import remote memory for peer " << peer << ", ret = " << ret);
-                return ACLSHMEM_INNER_ERROR;
+                auto remoteEidIt = peerRemoteEidIndexMap_.find(connectIdx);
+                if (remoteEidIt == peerRemoteEidIndexMap_.end()) {
+                    SHM_LOG_ERROR("Failed to find remote EID route for peer " << peer);
+                    return ACLSHMEM_INNER_ERROR;
+                }
+                uint32_t remoteEidIndex = remoteEidIt->second;
+
+                const ExchangedMrInfo* remoteMrInfo = nullptr;
+                const uint32_t peerMrCount = allMrRegInfoCounts[peer];
+                for (uint32_t idx = 0; idx < peerMrCount; ++idx) {
+                    const ExchangedMrInfo& candidate = allMrRegInfo[peer * maxMrCount + idx];
+                    if (candidate.valid != 0 && candidate.eidIndex == remoteEidIndex) {
+                        remoteMrInfo = &candidate;
+                        break;
+                    }
+                }
+                if (remoteMrInfo == nullptr) {
+                    SHM_LOG_ERROR("No remote MR was exchanged for peer " << peer << " on remote EID index " << remoteEidIndex);
+                    return ACLSHMEM_INNER_ERROR;
+                }
+
+                std::cout << "Import peer: " << peer << ", portIdx: " << portIdx << ", jettyIdx: " << jettyIdx << ", eidIndex: " << remoteEidIndex << " MR. " << std::endl;
+                const RegMemResultInfo& mr = remoteMrInfo->mr;
+
+                struct MrImportInfoT mrImportInfo = {};
+                mrImportInfo.in.key = mr.key;
+                mrImportInfo.in.ub.tokenValue = mr.tokenValue;
+                mrImportInfo.in.ub.flags.bs.cacheable = mr.cacheable;
+                mrImportInfo.in.ub.flags.bs.access = mr.access;
+                void* rmemHandle = nullptr;
+                auto ret = shm::DlHccpV2Api::RaCtxRmemImport(ctxHandle, &mrImportInfo, &rmemHandle);
+                if (ret != 0) {
+                    SHM_LOG_ERROR("Failed to import remote memory for peer " << peer << ", ret = " << ret);
+                    return ACLSHMEM_INNER_ERROR;
+                }
+                memoryHandleList_[connectIdx] = rmemHandle;
             }
-            memoryHandleList_[peer * PORT_NUM + portIdx] = rmemHandle;
         }
     }
     std::cout << "[UdmaTransportManager::AsyncConnect] Register " << memoryHandleList_.size() << " remote MRs" << std::endl;
@@ -375,74 +378,82 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     std::vector<uint32_t> localIdList(rankCount);
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
-    // 决定Total连接数
-    PORT_NUM = CONNECT_NUM * eidCount_;
+    // Total连接数
+    PORT_NUM = eidCount_;
+    JETTY_NUM = JETTY_NUM;
 
     // Start Create Urma Channel
-    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM, INVALID_EID_INDEX);
+    std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM * JETTY_NUM, INVALID_EID_INDEX);
     // 每个eid要创建PORT_NUM个连接
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
+        if (peer == rankId_) {
+            continue;
+        }
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-            if (peer == rankId_) {
-                continue;
-            }
-            uint32_t eidIndex = 0;
-            std::array<uint8_t, 16> eidRaw{};
-            uint32_t peerLocalId = localIdList[peer];
-            uint32_t peerPortId = portIdx / CONNECT_NUM;   // 直接决定选哪个Eid
+            for (uint32_t jettyIdx = 0; jettyIdx < JETTY_NUM; ++jettyIdx) {
+                uint32_t eidIndex = 0;
+                std::array<uint8_t, 16> eidRaw{};
+                uint32_t peerLocalId = localIdList[peer];
+                uint32_t peerPortId = portIdx;   // 直接决定选哪个Eid
 
-            // Choose one port, prepare for one connection
-            if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
-                if (!TopoReader::GetLocalEidRouteForPeer(rootInfo, topoInfo, localId, peerLocalId, eidIndex, eidRaw)) {
-                    SHM_LOG_ERROR(
-                        "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
-                                                                            << " and the peer localId was " << peerLocalId);
-                    return false;
+                // Choose one port, prepare for one connection
+                if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+                    if (!TopoReader::GetLocalEidRouteForPeer(rootInfo, topoInfo, localId, peerLocalId, eidIndex, eidRaw)) {
+                        SHM_LOG_ERROR(
+                            "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
+                                                                                << " and the peer localId was " << peerLocalId);
+                        return false;
+                    }
                 }
-            }
-            if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
-                if (!TopoReader::GetLocalEidCrossPOD(rootInfo, topoInfo, peerPortId, localId, peerLocalId, eidIndex, eidRaw)) {
-                    SHM_LOG_ERROR(
-                        "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
-                                                                            << " and the peer localId was " << peerLocalId);
-                    return false;
+
+                if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+                    if (!TopoReader::GetLocalEidCrossPOD(rootInfo, topoInfo, peerPortId, localId, peerLocalId, eidIndex, eidRaw)) {
+                        SHM_LOG_ERROR(
+                            "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
+                                                                                << " and the peer localId was " << peerLocalId);
+                        return false;
+                    }
                 }
-            }
+
+                std::cout << "[TopoReader] connect to peer: " << peer << ", portIdx: " << portIdx << ", with eidIndex: " << eidIndex << std::endl;
+                PrintLocalEid(eidIndex, eidRaw);
+
+                peerEidIndexMap_[peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx] = eidIndex;
+                localRouteByPeer[peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx] = static_cast<int32_t>(eidIndex);
             
-            std::cout << "[TopoReader] connect to peer: " << peer << ", portIdx: " << portIdx << ", with eidIndex: " << eidIndex << std::endl;
-            PrintLocalEid(eidIndex, eidRaw);
-
-            peerEidIndexMap_[peer * PORT_NUM + portIdx] = eidIndex;
-            localRouteByPeer[peer * PORT_NUM + portIdx] = static_cast<int32_t>(eidIndex);
-
-            void* ctxHandle = nullptr;
-            if (!RaCtxInit(deviceId + TopoReader::GetDeviceIdOffset(rootInfo_), eidIndex, eidRaw, ctxHandle)) {
-                SHM_LOG_ERROR("RaCtxInit failed for peer " << peer << " with EID index " << eidIndex);
-                return false;
+                void* ctxHandle = nullptr;
+                if (!RaCtxInit(deviceId + TopoReader::GetDeviceIdOffset(rootInfo_), eidIndex, eidRaw, ctxHandle)) {
+                    SHM_LOG_ERROR("RaCtxInit failed for peer " << peer << " with EID index " << eidIndex);
+                    return false;
+                }
+                ctxHandleMap_[peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx] = ctxHandle;
             }
-            ctxHandleMap_[peer * PORT_NUM + portIdx] = ctxHandle;
         }
     }
 
-    std::vector<int32_t> allRouteByPeer(rankCount * PORT_NUM * rankCount, INVALID_EID_INDEX);
+    int JETTY_SUM = rankCount * PORT_NUM * JETTY_NUM;
+
+    std::vector<int32_t> allRouteByPeer(rankCount * JETTY_SUM, INVALID_EID_INDEX);
     g_boot_handle.allgather(
-        localRouteByPeer.data(), allRouteByPeer.data(), sizeof(int32_t) * PORT_NUM * rankCount, &g_boot_handle);
+        localRouteByPeer.data(), allRouteByPeer.data(), sizeof(int32_t) * PORT_NUM * JETTY_NUM * rankCount, &g_boot_handle);
 
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
+        if (peer == rankId_) {
+            continue;
+        }
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-            if (peer == rankId_) {
-                continue;
+            for (uint32_t jettyIdx = 0; jettyIdx < JETTY_NUM; ++jettyIdx) {
+                int32_t remoteRoute = allRouteByPeer[peer * JETTY_SUM + rankId_ * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx];
+                if (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_) {
+                    SHM_LOG_ERROR(
+                        "Invalid remote EID route for peer rank "
+                        << peer << ", remoteRoute = " << remoteRoute << ", local rank = " << rankId_ << ", localId = "
+                        << localId << ", peerLocalId = " << localIdList[peer] << ", eidSlotCount = " << eidCount_);
+                    return false;
+                }
+                peerRemoteEidIndexMap_[peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx] = static_cast<uint32_t>(remoteRoute);
+                std::cout << "[TopoReader] peer " << peer << ", portIdx: " << portIdx << " connect to me with eidIndex: " << remoteRoute << std::endl;
             }
-            int32_t remoteRoute = allRouteByPeer[peer * rankCount * PORT_NUM + rankId_ * PORT_NUM + portIdx];
-            if (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_) {
-                SHM_LOG_ERROR(
-                    "Invalid remote EID route for peer rank "
-                    << peer << ", remoteRoute = " << remoteRoute << ", local rank = " << rankId_ << ", localId = "
-                    << localId << ", peerLocalId = " << localIdList[peer] << ", eidSlotCount = " << eidCount_);
-                return false;
-            }
-            peerRemoteEidIndexMap_[peer * PORT_NUM + portIdx] = static_cast<uint32_t>(remoteRoute);
-            std::cout << "[TopoReader] peer " << peer << ", portIdx: " << portIdx << " connect to me with eidIndex: " << remoteRoute << std::endl;
         }
     }
 
@@ -640,19 +651,21 @@ void UdmaTransportManager::CleanupResources()
     if (memoryHandleList_.size() > 0) {
         for (uint32_t peer = 0; peer < rankCount_; ++peer) {
             for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-                if (peer == rankId_) {
-                    continue;
+                for (uint32_t jettyIdx = 0; jettyIdx < JETTY_NUM; ++jettyIdx) {
+                    if (peer == rankId_) {
+                        continue;
+                    }
+                    int handleIdx = peer * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx;
+                    void* ctxHandle = ctxHandleMap_.count(handleIdx) ? ctxHandleMap_.at(handleIdx) : nullptr;
+                    if (ctxHandle == nullptr || memoryHandleList_[handleIdx] == nullptr) {
+                        continue;
+                    }
+                    auto ret = shm::DlHccpV2Api::RaCtxRmemUnimport(ctxHandle, memoryHandleList_[handleIdx]);
+                    if (ret != 0) {
+                        SHM_LOG_WARN("Rmem unimport failed, rankId = " << peer << ", ret = " << ret);
+                    }
+                    memoryHandleList_[handleIdx] = nullptr;
                 }
-                int handleIdx = peer * PORT_NUM + portIdx;
-                void* ctxHandle = ctxHandleMap_.count(handleIdx) ? ctxHandleMap_.at(handleIdx) : nullptr;
-                if (ctxHandle == nullptr || memoryHandleList_[handleIdx] == nullptr) {
-                    continue;
-                }
-                auto ret = shm::DlHccpV2Api::RaCtxRmemUnimport(ctxHandle, memoryHandleList_[handleIdx]);
-                if (ret != 0) {
-                    SHM_LOG_WARN("Rmem unimport failed, rankId = " << peer << ", ret = " << ret);
-                }
-                memoryHandleList_[handleIdx] = nullptr;
             }
         }
         SHM_LOG_INFO("Unimport remote handle success.");
