@@ -25,7 +25,7 @@
 #endif
 
 // Temporarily support multi-qp
-constexpr uint32_t PORT_NUM = 14;
+constexpr uint32_t PORT_NUM = 2;
 constexpr uint32_t JETTY_NUM = 1;
 // Temporarily support simt
 constexpr uint32_t USE_SIMT = 0;

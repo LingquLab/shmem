@@ -376,7 +376,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     g_boot_handle.allgather(&localId, localIdList.data(), sizeof(uint32_t), &g_boot_handle);
 
     // 决定Total连接数
-    PORT_NUM = CONNECT_NUM * eidCount_;
+    PORT_NUM = CONNECT_NUM;
 
     // Start Create Urma Channel
     std::vector<int32_t> localRouteByPeer(rankCount * PORT_NUM, INVALID_EID_INDEX);
