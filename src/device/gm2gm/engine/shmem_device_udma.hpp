@@ -25,7 +25,7 @@
 #endif
 
 // Temporarily support multi-qp
-constexpr uint32_t PORT_NUM = 8 + 8;
+constexpr uint32_t PORT_NUM = 2 + 2;
 constexpr uint32_t JETTY_NUM = 1;
 // Temporarily support simt
 constexpr uint32_t USE_SIMT = 0;
@@ -680,7 +680,7 @@ ACLSHMEM_DEVICE void aclshmemx_udma_quiet(int pe)
     // aclshmemi_udma_poll_cq(pe, 0, wqeCnt);
 
     // Temporarily support multi-qp
-    for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+    for (int portIdx = 3; portIdx < 3 + 1; portIdx++) {
         for (int jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
             __gm__ ACLSHMEMUDMAWQCtx* qpCtxEntry =
                 (__gm__ ACLSHMEMUDMAWQCtx*)(udmaInfo->sqPtr + (pe * PORT_NUM * JETTY_NUM + portIdx * JETTY_NUM + jettyIdx) *
@@ -725,7 +725,7 @@ ACLSHMEM_DEVICE void aclshmemi_udma_put_nbi(__gm__ T* dst, __gm__ T* src, uint32
     if constexpr (ACLSHMEM_UDMA_SUPPORTED) {
         auto ptr = aclshmem_ptr(dst, pe);
         // Temporarily support multi-qp
-        for (int portIdx = 0; portIdx < PORT_NUM; portIdx++) {
+        for (int portIdx = 3; portIdx < 3 + 1; portIdx++) {
             for (int jettyIdx = 0; jettyIdx < JETTY_NUM; jettyIdx++) {
                 aclshmemi_udma_write((__gm__ uint8_t*)ptr, (__gm__ uint8_t*)src, pe, portIdx, jettyIdx, elem_size * sizeof(T));
             }

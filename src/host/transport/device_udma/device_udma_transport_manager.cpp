@@ -265,6 +265,11 @@ Result UdmaTransportManager::AsyncConnect()
                 continue;
             }
 
+            // FULLMESH同样跳过跨机器MR注册
+            if ((peer / 8) != (rankId_ / 8)) {
+                continue;
+            }
+
             auto ctxIt = ctxHandleMap_.find(peer * PORT_NUM + portIdx);
             void* ctxHandle = (ctxIt != ctxHandleMap_.end()) ? ctxIt->second : nullptr;
             if (ctxHandle == nullptr) {
@@ -422,8 +427,8 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
 
             // 不在一个server内, eidIndex标记为不连通
             if ((peer / 8) != (rankId_ / 8)) {
-                peerEidIndexMap_[peer * PORT_NUM + portIdx] = -1;
-                localRouteByPeer[peer * PORT_NUM + portIdx] = static_cast<int32_t>(-1);
+                peerEidIndexMap_[peer * PORT_NUM + portIdx] = INT_MAX;
+                localRouteByPeer[peer * PORT_NUM + portIdx] = INT_MAX;
                 continue;
             }
             if (!TopoReader::GetLocalEidRouteForPeer(rootInfo, topoInfo, localId, peerLocalId, eidIndex, eidRaw)) {
@@ -495,11 +500,11 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
                 continue;
             }
             int32_t remoteRoute = allRouteByPeer[peer * rankCount * PORT_NUM + rankId_ * PORT_NUM + portIdx];
-            if (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_) {
+            if (remoteRoute != INT_MAX && (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_)) {
                 SHM_LOG_ERROR(
                     "Invalid remote EID route for peer rank "
-                    << peer << ", remoteRoute = " << remoteRoute << ", local rank = " << rankId_ << ", localId = "
-                    << localId << ", peerLocalId = " << localIdList[peer] << ", eidSlotCount = " << eidCount_);
+                    << peer << ", remoteRoute = " << remoteRoute << ", my rank = " << rankId_ << ", localId = "
+                    << localId << ", peer rank = " << peer << ", eidSlotCount = " << eidCount_);
                 return false;
             }
             peerRemoteEidIndexMap_[peer * PORT_NUM + portIdx] = static_cast<uint32_t>(remoteRoute);

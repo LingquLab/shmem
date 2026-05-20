@@ -333,7 +333,11 @@ bool DeviceJettyManager::BuildLocalQpPublishByEid(
             continue;
         }
         for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-            const auto& state = jettyStateMap_.at(peer * PORT_NUM + portIdx);
+            auto it = jettyStateMap_.find(peer * PORT_NUM + portIdx);
+            if (it == jettyStateMap_.end()) {
+                continue;
+            }
+            const auto& state = it->second;
             if (state.eidIndex >= eidCount_) {
                 SHM_LOG_ERROR("EID index out of range when publishing qp info: " << state.eidIndex);
                 return false;
@@ -483,7 +487,8 @@ Result DeviceJettyManager::Startup() noexcept
             auto eidIndex = peerLocalEidMap_[peer * PORT_NUM + portIdx];
 
             // 对应没有连接的部分，即跨机FULLMESH
-            if (eidIndex == -1) {
+            if (eidIndex == INT_MAX) {
+                std::cout << "[FULLMESH] In connect of my_pe: " << rankId_ << " and remote pe: " << peer << ", Skip." << std::endl;
                 continue;
             }
 
@@ -685,7 +690,8 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
             auto stateIt = jettyStateMap_.find(rank * PORT_NUM + portIdx);
             if (stateIt == jettyStateMap_.end()) {
                 SHM_LOG_ERROR("Missing local jetty state for EID index " << localEid);
-                return ACLSHMEM_INNER_ERROR;
+                // return ACLSHMEM_INNER_ERROR;
+                continue;   // 跨机fullmesh槽位，本地没有jetty，请注意
             }
             auto& state = stateIt->second;
 
