@@ -189,7 +189,7 @@ bool TopoReader::ParseNewRootInfo(RootInfo& out)
             std::cout << "This server's device_id_offset: " << out.device_id_offset << std::endl;
         }
 
-        // If FULLMESH Already parse this, clos don't need do twice.
+        // 一般都是单机8卡场景, 拓扑文件描述的是自己的8卡, FULLMESH解析过一遍，不用再解析
         if (out.rank_list.size() < 8) {
             out.rank_list.push_back(rankInfo);
             out.deviceLocalIdMap[rankInfo.device_id] = rankInfo.local_id;

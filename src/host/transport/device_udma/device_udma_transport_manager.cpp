@@ -421,7 +421,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             uint32_t peerLocalId = localIdList[peer];
 
             // 不在一个server内, eidIndex标记为不连通
-            if ((peerLocalId / 8) != (localId / 8)) {
+            if ((peer / 8) != (rankId_ / 8)) {
                 peerEidIndexMap_[peer * PORT_NUM + portIdx] = -1;
                 localRouteByPeer[peer * PORT_NUM + portIdx] = static_cast<int32_t>(-1);
                 continue;
