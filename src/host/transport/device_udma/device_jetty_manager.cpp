@@ -387,14 +387,14 @@ Result DeviceJettyManager::JettyImport() noexcept
         localQpImportByEid.data(), allQpImportByEid.data(), sizeof(QpImportInfoT) * rankCount_ * PORT_NUM, &g_boot_handle);
     g_boot_handle.allgather(localQpKeyByEid.data(), allQpKeyByEid.data(), sizeof(QpKeyT) * rankCount_ * PORT_NUM, &g_boot_handle);
 
-    // 每个peer连接的前CONNECT_NUM为FULLMESH
+    // FULLMESH JettyImport
     for (uint32_t peer = 0; peer < rankCount_; ++peer) {
         // FULLMESH 互相import要求在同一Server
         if (peer == rankId_ || ((peer / 8) != (rankId_ / 8))) {
             continue;
         }
         // 选择Jetty Import 对端哪个Jetty
-        for (int portIdx = 0; portIdx < CONNECT_NUM; portIdx++) {
+        for (int portIdx = 0; portIdx < FULLMESH_NUM; portIdx++) {
             // Remote Eid prepared in OpenDevice
             auto& state = jettyStateMap_.at(peer * PORT_NUM + portIdx);
             std::cout << "FULLMESH Try to import peer: " << peer << ", portIdx: " << portIdx << " Jettys." << std::endl;
@@ -421,7 +421,7 @@ Result DeviceJettyManager::JettyImport() noexcept
             continue;
         }
         // 选择Jetty Import 对端哪个Jetty
-        for (int portIdx = CONNECT_NUM; portIdx < PORT_NUM; portIdx++) {
+        for (int portIdx = FULLMESH_NUM; portIdx < PORT_NUM; portIdx++) {
             // Remote Eid prepared in OpenDevice
             auto& state = jettyStateMap_.at(peer * PORT_NUM + portIdx);
             std::cout << "CLOS Try to import peer: " << peer << ", portIdx: " << portIdx << " Jettys." << std::endl;
@@ -689,7 +689,7 @@ Result DeviceJettyManager::FillUdmaInfo() noexcept
             // 强制选portIdx的jetty传到device侧, 访问本卡的jetty也填了，是fallback逻辑的不关心的值
             auto stateIt = jettyStateMap_.find(rank * PORT_NUM + portIdx);
             if (stateIt == jettyStateMap_.end()) {
-                SHM_LOG_ERROR("Missing local jetty state for EID index " << localEid);
+                SHM_LOG_INFO("Missing local jetty state for EID index " << localEid);
                 // return ACLSHMEM_INNER_ERROR;
                 continue;   // 跨机fullmesh槽位，本地没有jetty，请注意
             }

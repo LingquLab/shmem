@@ -30,9 +30,9 @@ enum ACLSHMEM_FIX_TOPO {
 
 extern int FIX_TOPO_TYPE;
 
-extern int CONNECT_NUM;
+extern int FULLMESH_NUM;
+extern int CLOS_NUM;
 extern int PORT_NUM;
-extern int JETTY_NUM;
 
 namespace shm {
 namespace transport {

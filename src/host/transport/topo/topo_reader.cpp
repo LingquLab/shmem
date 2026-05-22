@@ -19,9 +19,10 @@
 // ACLSHMEM_FULLMESH || ACLSHMEM_CLOS || ACLSHMEM_ALL
 int FIX_TOPO_TYPE = ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL;
 
-int CONNECT_NUM = 2;    // 单Eid的连接数
-int JETTY_NUM = 1;      // 总共的连接数
-int PORT_NUM = CONNECT_NUM;
+int FULLMESH_NUM    = 2;    // 每个FULLMESH EID 本地jetty数
+int CLOS_NUM        = 2;    // 每个CLOS EID 本地jetty数
+
+int PORT_NUM = FULLMESH_NUM + CLOS_NUM;
 
 namespace shm {
 namespace transport {
@@ -302,7 +303,7 @@ bool TopoReader::ParseTopoInfo(const std::string& path, TopoInfo& out)
         for (const auto& edgeObj : edgeListJson) {
             if (!edgeObj.contains("local_a")
                 || edgeObj["net_layer"].get<std::int32_t>() != 1
-                || edgeObj["topo_type"].get<std::string>() != "CLOS") {
+                || (edgeObj["topo_type"].get<std::string>() != "CLOS" && edgeObj["topo_type"].get<std::string>() != "1DMESH")) {
                 continue;
             }
             TopoEdge edge;

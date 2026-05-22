@@ -384,31 +384,17 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     // 上层提供带FULLMESH + CLOS的拓扑，eidCount_ FULLMESH在前，CLOS在后
     // 下层做RaInit + 全局连接表建立
 
-    // 记录要做几个fullmesh连接
-    uint32_t fullmeshCount = 0;
-    if (FIX_TOPO_TYPE != ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
-        for (uint32_t peer = 0; peer < rankCount; ++peer) {
-            if (peer == rankId_) {
-                continue;
-            }
-            
-            uint32_t peerLocalId = localIdList[peer];
-            if ((peerLocalId / 8) == (localId / 8)) {
-                fullmeshCount++;
-            }
-        }
-    }
-    std::cout << "PE: " << rankId_ << " Need to establish " << fullmeshCount << " fullmesh connection." << std::endl;
-
     // 决定Total连接数
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
-        PORT_NUM = CONNECT_NUM;
+        PORT_NUM = FULLMESH_NUM;
     }
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
-        PORT_NUM = CONNECT_NUM * rootInfo.clos_eidCount;
+        PORT_NUM = CLOS_NUM;
     }
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL) {
-        PORT_NUM = CONNECT_NUM +  CONNECT_NUM * rootInfo.clos_eidCount;
+        // 每个FULLMESH口建FULLMESH_NUM个jetty, 每个CLOS口建CLOS_NUM个jetty
+        // 每个eid对应一个port_group, 所以这里乘以eidCount_
+        PORT_NUM = FULLMESH_NUM +  CLOS_NUM * eidCount_;
     }
 
     // Start Create Urma Channel
@@ -416,7 +402,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
     
     // 首先进行FULLMESH链接, 若指定CLOS, 则跳过
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
-        for (uint32_t portIdx = 0; portIdx < CONNECT_NUM; ++portIdx) {
+        for (uint32_t portIdx = 0; portIdx < FULLMESH_NUM; ++portIdx) {
             if (peer == rankId_ || FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
                 continue;
             }
@@ -455,7 +441,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
 
     // 其次进行CLOS链接, 若指定FULLMESH, 则跳过
     for (uint32_t peer = 0; peer < rankCount; ++peer) {
-        for (uint32_t portIdx = CONNECT_NUM; portIdx < PORT_NUM; ++portIdx) {
+        for (uint32_t portIdx = FULLMESH_NUM; portIdx < PORT_NUM; ++portIdx) {
             if (peer == rankId_ || FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
                 continue;
             }
@@ -463,7 +449,7 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             uint32_t eidIndex = 0;
             std::array<uint8_t, 16> eidRaw{};
             uint32_t peerLocalId = localIdList[peer];
-            uint32_t peerPortId = portIdx / CONNECT_NUM;   // 偏移port，但目前不一定选得到新的pg
+            uint32_t peerPortId = (portIdx - FULLMESH_NUM) / CLOS_NUM;   // 偏移port，但目前不一定选得到新的pg
 
             // 目前的选边逻辑是固定的，很可能出问题，请优先检查这里
             std::cout << "[CLOS] Try to connect to id: " << peerLocalId << ", local_id: " << localId << std::endl;
@@ -511,72 +497,6 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
             std::cout << "[TopoReader] peer " << peer << ", portIdx: " << portIdx << " connect to me with eidIndex: " << remoteRoute << std::endl;
         }
     }
-
-    // // 每个eid要创建PORT_NUM个连接
-    // for (uint32_t peer = 0; peer < rankCount; ++peer) {
-    //     for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-    //         if (peer == rankId_) {
-    //             continue;
-    //         }
-    //         uint32_t eidIndex = 0;
-    //         std::array<uint8_t, 16> eidRaw{};
-    //         uint32_t peerLocalId = localIdList[peer];
-    //         uint32_t peerPortId = portIdx / CONNECT_NUM;   // 直接决定选哪个Eid
-
-    //         // Choose one port, prepare for one connection
-    //         if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
-    //             if (!TopoReader::GetLocalEidRouteForPeer(rootInfo, topoInfo, localId, peerLocalId, eidIndex, eidRaw)) {
-    //                 SHM_LOG_ERROR(
-    //                     "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
-    //                                                                         << " and the peer localId was " << peerLocalId);
-    //                 return false;
-    //             }
-    //         }
-    //         if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
-    //             if (!TopoReader::GetLocalEidCrossPOD(rootInfo, topoInfo, peerPortId, localId, peerLocalId, eidIndex, eidRaw)) {
-    //                 SHM_LOG_ERROR(
-    //                     "Failed to resolve the local EID route for peer rank " << peer << ". The localId was " << localId
-    //                                                                         << " and the peer localId was " << peerLocalId);
-    //                 return false;
-    //             }
-    //         }
-            
-    //         std::cout << "[TopoReader] connect to peer: " << peer << ", portIdx: " << portIdx << ", with eidIndex: " << eidIndex << std::endl;
-    //         PrintLocalEid(eidIndex, eidRaw);
-
-    //         peerEidIndexMap_[peer * PORT_NUM + portIdx] = eidIndex;
-    //         localRouteByPeer[peer * PORT_NUM + portIdx] = static_cast<int32_t>(eidIndex);
-
-    //         void* ctxHandle = nullptr;
-    //         if (!RaCtxInit(deviceId + TopoReader::GetDeviceIdOffset(rootInfo_), eidIndex, eidRaw, ctxHandle)) {
-    //             SHM_LOG_ERROR("RaCtxInit failed for peer " << peer << " with EID index " << eidIndex);
-    //             return false;
-    //         }
-    //         ctxHandleMap_[peer * PORT_NUM + portIdx] = ctxHandle;
-    //     }
-    // }
-
-    // std::vector<int32_t> allRouteByPeer(rankCount * PORT_NUM * rankCount, INVALID_EID_INDEX);
-    // g_boot_handle.allgather(
-    //     localRouteByPeer.data(), allRouteByPeer.data(), sizeof(int32_t) * PORT_NUM * rankCount, &g_boot_handle);
-
-    // for (uint32_t peer = 0; peer < rankCount; ++peer) {
-    //     for (uint32_t portIdx = 0; portIdx < PORT_NUM; ++portIdx) {
-    //         if (peer == rankId_) {
-    //             continue;
-    //         }
-    //         int32_t remoteRoute = allRouteByPeer[peer * rankCount * PORT_NUM + rankId_ * PORT_NUM + portIdx];
-    //         if (remoteRoute < 0 || static_cast<uint32_t>(remoteRoute) >= eidCount_) {
-    //             SHM_LOG_ERROR(
-    //                 "Invalid remote EID route for peer rank "
-    //                 << peer << ", remoteRoute = " << remoteRoute << ", local rank = " << rankId_ << ", localId = "
-    //                 << localId << ", peerLocalId = " << localIdList[peer] << ", eidSlotCount = " << eidCount_);
-    //             return false;
-    //         }
-    //         peerRemoteEidIndexMap_[peer * PORT_NUM + portIdx] = static_cast<uint32_t>(remoteRoute);
-    //         std::cout << "[TopoReader] peer " << peer << ", portIdx: " << portIdx << " connect to me with eidIndex: " << remoteRoute << std::endl;
-    //     }
-    // }
 
     return true;
 }
