@@ -27,7 +27,7 @@
 // Temporarily support multi-qp
 constexpr uint32_t FULLMESH_NUM = 2;
 constexpr uint32_t CLOS_NUM = 2;
-constexpr uint32_t CLOS_PG_COUNT = 2;
+constexpr uint32_t CLOS_PG_COUNT = 1;
 
 constexpr uint32_t PORT_NUM = FULLMESH_NUM + CLOS_NUM * CLOS_PG_COUNT;
 constexpr uint32_t JETTY_NUM = 1;

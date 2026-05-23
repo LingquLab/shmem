@@ -386,15 +386,17 @@ bool UdmaTransportManager::PrepareOpenDevice(uint32_t deviceId, uint32_t rankCou
 
     // 决定Total连接数
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_FULLMESH) {
+        CLOS_NUM = 0;
         PORT_NUM = FULLMESH_NUM;
     }
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_CLOS) {
+        FULLMESH_NUM = 0;
         PORT_NUM = CLOS_NUM;
     }
     if (FIX_TOPO_TYPE == ACLSHMEM_FIX_TOPO::ACLSHMEM_ALL) {
         // 每个FULLMESH口建FULLMESH_NUM个jetty, 每个CLOS口建CLOS_NUM个jetty
-        // 每个eid对应一个port_group, 所以这里乘以eidCount_
-        PORT_NUM = FULLMESH_NUM +  CLOS_NUM * eidCount_;
+        // 每个eid对应一个port_group, 所以这里乘以clos的eid数量
+        PORT_NUM = FULLMESH_NUM +  CLOS_NUM;
     }
 
     // Start Create Urma Channel

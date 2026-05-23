@@ -402,8 +402,9 @@ bool TopoReader::GetLocalEidCrossPOD(
             "Failed to get correct port, no usable port of clos egde of local_id: " << myLocalId);
         return false;
     }
-    localPort = topo.edge_list[topo.fullmesh_size + myLocalId].local_a_ports[portId];
     std::cout << "We select edge: " << topo.fullmesh_size + myLocalId << ", port: " << localPort << std::endl;
+    localPort = topo.edge_list[topo.fullmesh_size + myLocalId].local_a_ports[portId];
+    std::cout << "We select port: " << localPort << std::endl;
 
     if (localPort.empty()) {
         SHM_LOG_ERROR(

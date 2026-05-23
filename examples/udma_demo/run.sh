@@ -18,7 +18,7 @@ export PROJECT_ROOT=${project_root}
 export LD_LIBRARY_PATH=${PROJECT_ROOT}/build/lib:$LD_LIBRARY_PATH
 
 export ASCEND_SLOG_PRINT_TO_STDOUT=0
-export SHMEM_UID_SESSION_ID=141.61.41.191:18899
+export SHMEM_UID_SESSION_ID=141.61.133.109:18899
 export SHMEM_LOG_LEVEL=ERROR
 export SHMEM_LOG_TO_STDOUT=1
 cd ${PROJECT_ROOT}
@@ -28,7 +28,7 @@ echo "SHMEM_NODE_RANK   = $SHMEM_NODE_RANK"
 echo "MASTER_IP         = tcp://$SHMEM_UID_SESSION_ID"
 echo "==========================="
 
-n_pes=16
+n_pes=8
 g_npus=8
 pids=()
 
