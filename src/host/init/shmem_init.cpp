@@ -407,6 +407,42 @@ int aclshmemx_instance_ctx_set(uint64_t instance_id)
     return aclshmemx_instance_ctx_set_impl(instance_id);
 }
 
+int aclshmemx_get_udma_info(void** udma_info_ptr, size_t* udma_info_size)
+{
+    // Validate input parameters
+    if (udma_info_ptr == nullptr || udma_info_size == nullptr) {
+        SHM_LOG_ERROR("Invalid parameters: udma_info_ptr or udma_info_size is null");
+        return ACLSHMEM_INVALID_PARAM;
+    }
+
+    // Check if shmem is initialized
+    if (aclshmemx_init_status() != ACLSHMEM_STATUS_IS_INITIALIZED) {
+        SHM_LOG_ERROR("SHMEM is not initialized");
+        return ACLSHMEM_INNER_ERROR;
+    }
+
+    // Check if qp_info is available (UDMA initialized)
+    if (g_state.qp_info == 0) {
+        SHM_LOG_ERROR("UDMA is not initialized or not supported");
+        return ACLSHMEM_INNER_ERROR;
+    }
+
+    // Return the device memory pointer and size
+    *udma_info_ptr = reinterpret_cast<void*>(g_state.qp_info);
+
+    // Calculate UDMA info size based on rank count
+    // Size = sizeof(ACLSHMEMAIVUDMAInfo) + arrays for all ranks
+    constexpr uint32_t qpNum = 1;
+    uint32_t rankCount = static_cast<uint32_t>(g_state.npes);
+    *udma_info_size = sizeof(uint64_t) * 5 +  // ACLSHMEMAIVUDMAInfo header (qpNum + 4 pointers)
+                      sizeof(uint64_t) * 11 * rankCount * qpNum * 2 +  // WQ contexts (sq + rq)
+                      sizeof(uint64_t) * 6 * rankCount * qpNum * 2 +   // CQ contexts (scq + rcq)
+                      sizeof(uint64_t) * 9 * rankCount;                 // Memory info
+
+    SHM_LOG_INFO("UDMA info retrieved: ptr=" << *udma_info_ptr << ", size=" << *udma_info_size);
+    return ACLSHMEM_SUCCESS;
+}
+
 // Inner Context set Interface, No Lock.
 int aclshmemx_instance_ctx_set_impl(uint64_t instance_id)
 {

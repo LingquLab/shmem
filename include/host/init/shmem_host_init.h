@@ -144,6 +144,19 @@ ACLSHMEM_HOST_API aclshmem_instance_ctx* aclshmemx_instance_ctx_get();
  */
 ACLSHMEM_HOST_API int aclshmemx_instance_ctx_set(uint64_t instance_id);
 
+/**
+ * @brief Get UDMA information pointer for device-side communication.
+ *        This function returns the device memory pointer to UDMA queue pair information
+ *        that can be used by device kernels for direct UDMA operations.
+ *
+ * @param udma_info_ptr [out] Pointer to receive the device memory address of UDMA info structure
+ * @param udma_info_size [out] Pointer to receive the size of UDMA info structure in bytes
+ * @return Returns 0 on success or an error code on failure
+ *         Returns ACLSHMEM_INNER_ERROR if UDMA is not initialized or not supported
+ */
+ACLSHMEM_HOST_API int aclshmemx_get_udma_info(void** udma_info_ptr, size_t* udma_info_size);
+#define shmem_get_udma_info aclshmemx_get_udma_info
+
 #ifdef __cplusplus
 }
 #endif
