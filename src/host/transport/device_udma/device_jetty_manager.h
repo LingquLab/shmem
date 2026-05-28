@@ -61,6 +61,7 @@ public:
         const std::map<uint32_t, uint32_t>& peerLocalEidMap,
         const std::map<uint32_t, uint32_t>& peerRemoteEidMap) noexcept;
     Result Startup() noexcept;
+    Result RefreshUdmaInfo() noexcept;
     Result Shutdown() noexcept;
     void* GetJettyInfoAddress() noexcept;
     uint64_t GetJFCInfoAddress() const noexcept;

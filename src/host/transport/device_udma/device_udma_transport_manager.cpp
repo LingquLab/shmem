@@ -163,6 +163,11 @@ Result UdmaTransportManager::RegisterMemoryRegion(const TransportMemoryRegion& m
         SHM_LOG_ERROR("Failed to set the swap EID in the jetty manager, ret = " << ret);
         return ret;
     }
+    ret = deviceJettyManager_->RefreshUdmaInfo();
+    if (ret != ACLSHMEM_SUCCESS) {
+        SHM_LOG_ERROR("Failed to refresh udma info after register MR, ret = " << ret);
+        return ret;
+    }
 
     SHM_LOG_INFO("Register MR success.");
     return ACLSHMEM_SUCCESS;
@@ -190,6 +195,26 @@ Result UdmaTransportManager::UnregisterMemoryRegion(uint64_t addr)
         }
     }
     registerMRS_.erase(pos);
+    localMemInfoMap_.clear();
+    for (const auto& registeredMr : registerMRS_) {
+        if (!registeredMr.second.empty()) {
+            for (const auto& eidMrEntry : registeredMr.second) {
+                ACLSHMEMUBmemInfo localMemInfo{};
+                localMemInfo.token_value_valid = 1;
+                localMemInfo.rmt_jetty_type = 1;
+                localMemInfo.target_hint = 0;
+                localMemInfo.tpn = 0;
+                localMemInfo.tid = eidMrEntry.second.tokenId >> 8;
+                localMemInfo.rmt_token_value = eidMrEntry.second.tokenValue;
+                localMemInfo.len = eidMrEntry.second.size;
+                localMemInfo.addr = eidMrEntry.second.address;
+                localMemInfoMap_[eidMrEntry.first] = localMemInfo;
+            }
+            break;
+        }
+    }
+    deviceJettyManager_->SetLocalMemInfos(localMemInfoMap_);
+    deviceJettyManager_->RefreshUdmaInfo();
     return ACLSHMEM_SUCCESS;
 }
 

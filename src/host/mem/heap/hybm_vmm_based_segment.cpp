@@ -154,6 +154,8 @@ Result HybmVmmBasedSegment::AllocLocalMemory(uint64_t size, std::shared_ptr<MemS
 Result HybmVmmBasedSegment::RegisterMemory(const void *addr, uint64_t size, std::shared_ptr<MemSlice> &slice) noexcept
 {
     slice = std::make_shared<MemSlice>(sliceCount_++, MEM_TYPE_DEVICE_HBM, MEM_PT_TYPE_SVM, reinterpret_cast<uint64_t>(addr), size);
+    SHM_ASSERT_RETURN(slice != nullptr, ACLSHMEM_MALLOC_FAILED);
+    slices_.emplace(slice->index_, MemSliceStatus(slice));
     SHM_LOG_INFO("HybmVmmBasedSegment: RegisterMemory success, size: " << size << " addr: " << std::hex << addr);
     return ACLSHMEM_SUCCESS;
 }
@@ -170,6 +172,12 @@ Result HybmVmmBasedSegment::ReleaseSliceMemory(const std::shared_ptr<MemSlice> &
     if (pos->second.slice != slice) {
         SHM_LOG_ERROR("input slice(magic:" << std::hex << slice->magic_ << ") not match.");
         return ACLSHMEM_INVALID_PARAM;
+    }
+
+    if (pos->second.handle == nullptr) {
+        SHM_LOG_INFO("release registered slice(idx:" << slice->index_ << "), size: " << slice->size_);
+        slices_.erase(pos);
+        return ACLSHMEM_SUCCESS;
     }
 
     auto res = DlHalApi::HalMemUnmap(reinterpret_cast<void *>(slice->vAddress_));

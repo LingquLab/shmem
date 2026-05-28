@@ -12,6 +12,7 @@
 
 #include <iostream>
 #include <mutex>
+#include <map>
 
 #include "host/shmem_host_def.h"
 #include "host_device/shmem_common_types.h"
@@ -32,6 +33,7 @@ typedef struct entity_member {
     hybm_entity_t dram_entity = nullptr;
     hybm_mem_slice_t hbm_slice = nullptr;
     hybm_mem_slice_t dram_slice = nullptr;
+    std::map<uint64_t, hybm_mem_slice_t> udma_registered_slices = {};
 
     aclshmemx_init_attr_t *entity_attr;
     aclshmemi_bootstrap_handle_t *entity_boot_handle;
@@ -59,6 +61,7 @@ public:
 
     int bind_aclshmem_entity(aclshmemx_init_attr_t *attr, aclshmem_device_host_state_t *state, aclshmemi_bootstrap_handle_t *handle);
     int release_aclshmem_entity(uint64_t instance_id);
+    entity_member *get_active_entity_member();
 
 private:
     int reach_info_init(void *&gva);

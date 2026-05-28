@@ -22,6 +22,9 @@
 #include "shmemi_init.h"
 #include "host/shmem_host_def.h"
 #include "prof/prof_util.h"
+#include "dl_acl_api.h"
+#include "mem_entity_def.h"
+#include "mem_entity_entry.h"
 
 using namespace std;
 
@@ -421,14 +424,28 @@ int aclshmemx_get_udma_info(void** udma_info_ptr, size_t* udma_info_size)
         return ACLSHMEM_INNER_ERROR;
     }
 
+    uint64_t qpInfo = g_state.qp_info;
+    if (qpInfo == 0) {
+        shm::HybmDeviceMeta info = {};
+        auto addr = shm::HYBM_DEVICE_META_ADDR + shm::HYBM_DEVICE_GLOBAL_META_SIZE;
+        auto ret = shm::DlAclApi::AclrtMemcpy(&info, sizeof(info), reinterpret_cast<void*>(addr), sizeof(info),
+                                              ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret == ACLSHMEM_SUCCESS) {
+            qpInfo = info.qpInfoAddress;
+            g_state.qp_info = qpInfo;
+        } else {
+            SHM_LOG_WARN("Failed to read HYBM device metadata, ret=" << ret);
+        }
+    }
+
     // Check if qp_info is available (UDMA initialized)
-    if (g_state.qp_info == 0) {
+    if (qpInfo == 0) {
         SHM_LOG_ERROR("UDMA is not initialized or not supported");
         return ACLSHMEM_INNER_ERROR;
     }
 
     // Return the device memory pointer and size
-    *udma_info_ptr = reinterpret_cast<void*>(g_state.qp_info);
+    *udma_info_ptr = reinterpret_cast<void*>(qpInfo);
 
     // Calculate UDMA info size based on rank count
     // Size = sizeof(ACLSHMEMAIVUDMAInfo) + arrays for all ranks
@@ -441,6 +458,50 @@ int aclshmemx_get_udma_info(void** udma_info_ptr, size_t* udma_info_size)
 
     SHM_LOG_INFO("UDMA info retrieved: ptr=" << *udma_info_ptr << ", size=" << *udma_info_size);
     return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemx_register_udma_memory(void* ptr, size_t size)
+{
+    if (ptr == nullptr || size == 0) {
+        return ACLSHMEM_INVALID_PARAM;
+    }
+    if (aclshmemx_init_status() != ACLSHMEM_STATUS_IS_INITIALIZED || init_manager == nullptr) {
+        SHM_LOG_ERROR("SHMEM is not initialized");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    auto elem = init_manager->get_active_entity_member();
+    if (elem == nullptr || elem->hbm_entity == nullptr) {
+        SHM_LOG_ERROR("No active HBM entity for UDMA memory registration");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    auto slice = hybm_register_local_memory(elem->hbm_entity, HYBM_MEM_TYPE_DEVICE, ptr, size, 0);
+    if (slice == nullptr) {
+        SHM_LOG_ERROR("hybm_register_local_memory failed");
+        return ACLSHMEM_INNER_ERROR;
+    }
+    elem->udma_registered_slices[reinterpret_cast<uint64_t>(ptr)] = slice;
+    return ACLSHMEM_SUCCESS;
+}
+
+int aclshmemx_unregister_udma_memory(void* ptr)
+{
+    if (ptr == nullptr) {
+        return ACLSHMEM_INVALID_PARAM;
+    }
+    if (aclshmemx_init_status() != ACLSHMEM_STATUS_IS_INITIALIZED || init_manager == nullptr) {
+        return ACLSHMEM_INNER_ERROR;
+    }
+    auto elem = init_manager->get_active_entity_member();
+    if (elem == nullptr || elem->hbm_entity == nullptr) {
+        return ACLSHMEM_INNER_ERROR;
+    }
+    auto it = elem->udma_registered_slices.find(reinterpret_cast<uint64_t>(ptr));
+    if (it == elem->udma_registered_slices.end()) {
+        return ACLSHMEM_INVALID_PARAM;
+    }
+    int ret = hybm_free_local_memory(elem->hbm_entity, it->second, 1, 0);
+    elem->udma_registered_slices.erase(it);
+    return ret;
 }
 
 // Inner Context set Interface, No Lock.

@@ -90,6 +90,16 @@ int aclshmemi_init_backend::release_aclshmem_entity(uint64_t instance_id)
     return ACLSHMEM_SUCCESS;
 }
 
+entity_member *aclshmemi_init_backend::get_active_entity_member()
+{
+    std::lock_guard<std::mutex> lock(entity_map_mutex_);
+    auto it = entity_map_.find(g_instance_ctx->id);
+    if (it == entity_map_.end()) {
+        return nullptr;
+    }
+    return it->second;
+}
+
 int aclshmemi_init_backend::init_device_state()
 {
     // fetch entity_member

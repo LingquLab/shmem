@@ -449,6 +449,14 @@ Result DeviceJettyManager::Startup() noexcept
     return ACLSHMEM_SUCCESS;
 }
 
+Result DeviceJettyManager::RefreshUdmaInfo() noexcept
+{
+    if (udmaInfo_ == nullptr || jettyStateMap_.empty()) {
+        return ACLSHMEM_SUCCESS;
+    }
+    return FillUdmaInfo();
+}
+
 void* DeviceJettyManager::GetJettyInfoAddress() noexcept { return udmaInfo_; }
 
 uint64_t DeviceJettyManager::GetJFCInfoAddress() const noexcept
