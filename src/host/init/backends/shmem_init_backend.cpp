@@ -162,7 +162,7 @@ int aclshmemi_init_backend::create_entity(aclshmem_mem_type_t mem_type)
     }
 
     // 创建entity
-    hybm_options options;
+    hybm_options options = {};
     options.bmType = HYBM_TYPE_AI_CORE_INITIATE;
     options.bmDataOpType = static_cast<hybm_data_op_type>(HYBM_DOP_TYPE_MTE);
     if (attributes->option_attr.data_op_engine_type & ACLSHMEM_DATA_OP_ROCE) {
